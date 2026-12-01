@@ -1,5 +1,5 @@
-import { applyTheme } from './theme.js?v=0.6.3';
-import { start } from './app.js?v=0.6.3';
+import { applyTheme } from './theme.js?v=0.6.4';
+import { start } from './app.js?v=0.6.4';
 
 applyTheme();
 start().catch((e) => {

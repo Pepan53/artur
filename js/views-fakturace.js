@@ -1,8 +1,8 @@
 // ARTUR – etapa 1: adresář zákazníků a faktury.
-import * as C from './crypto.js?v=0.6.3';
-import { aresLookup, icoValid } from './czech.js?v=0.6.3';
-import { TYPY, STAVY, soucet, radkaCelkem, uhrazeno, stavPodleUhrad, poSplatnosti, dalsiCislo, vsZCisla, addDays, czk, datum, round2 } from './invoices.js?v=0.6.3';
-import { invoicePdfBlob, pdfFileName } from './pdf.js?v=0.6.3';
+import * as C from './crypto.js?v=0.6.4';
+import { aresLookup, icoValid } from './czech.js?v=0.6.4';
+import { TYPY, STAVY, soucet, radkaCelkem, uhrazeno, stavPodleUhrad, poSplatnosti, dalsiCislo, vsZCisla, addDays, czk, datum, round2 } from './invoices.js?v=0.6.4';
+import { invoicePdfBlob, pdfFileName } from './pdf.js?v=0.6.4';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
@@ -38,6 +38,9 @@ export function jeMesicni(v) {
 export function vypisRef(v, format) {
   return { id: v.id || ['vyp', v.ucet, v.datum, v.cislo].join('_'), cislo: v.cislo, rok: v.datum.slice(0, 4), format: format || v.format || (/\.pdf$/i.test(v.soubor || '') ? 'PDF' : 'GPC'), mesicni: jeMesicni(v) };
 }
+/** Seznam e-mailů z textu (oddělené čárkou, středníkem nebo mezerou). */
+export const seznamEmailu = (v) => [...new Set(String(v || '').split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean))];
+
 /** Výpis, ze kterého pohyb pochází (u starších pohybů dohledá podle účtu a období; přednost má měsíční výpis). */
 export function vypisInfo(s, t) {
   if (!t) return null;
@@ -321,7 +324,11 @@ function editor(main, ctx, s, f) {
         <tbody id="items">${f.polozky.map(polozkaRow).join('')}</tbody></table>
       <div class="row space"><button type="button" id="btn-add" class="small">+ položka</button><div class="total">Celkem k úhradě: <strong id="total">${czk(soucet(f.polozky))}</strong></div></div>
       <label>Poznámka na faktuře<input name="poznamka" value="${esc(f.poznamka)}"></label>
+    <label>E-mail pro zaslání (nepovinné – jinak podle adresáře)<input name="emaily" value="${esc((f.emaily || []).join(', '))}"></label>
+      <label class="inline"><input type="checkbox" name="jenTisk" ${f.jenTisk ? 'checked' : ''}> Jen k tisku – fakturu neposílat e-mailem</label>
       <label>Interní poznámka (na faktuře se netiskne)<input name="interni" value="${esc(f.interni)}"></label>
+      <label>E-mail pro zaslání (nepovinné – jinak podle adresáře)<input name="emaily" value="${esc((f.emaily || []).join(', '))}"></label>
+      <label class="inline"><input type="checkbox" name="jenTisk" ${f.jenTisk ? 'checked' : ''}> Jen k tisku – fakturu neposílat e-mailem</label>
       <div class="row">
         <button type="submit" name="akce" value="ulozit">Uložit koncept</button>
         <button type="button" id="btn-preview">Náhled PDF</button>
@@ -340,7 +347,7 @@ function editor(main, ctx, s, f) {
     const d = new FormData(form);
     f.typ = d.get('typ'); f.zakaznikId = d.get('zakaznikId') || null; f.datumVystaveni = d.get('datumVystaveni');
     f.splatnostDni = Number(d.get('splatnostDni') || 0); f.datumSplatnosti = addDays(f.datumVystaveni, f.splatnostDni);
-    f.ucetCislo = d.get('ucetCislo') || ''; f.uvod = d.get('uvod').trim(); f.poznamka = d.get('poznamka').trim(); f.interni = d.get('interni').trim();
+    f.ucetCislo = d.get('ucetCislo') || ''; f.uvod = d.get('uvod').trim(); f.poznamka = d.get('poznamka').trim(); f.interni = d.get('interni').trim(); f.emaily = seznamEmailu(d.get('emaily')); f.jenTisk = d.get('jenTisk') === 'on';
     f.polozky = readItems(); f.celkem = soucet(f.polozky);
     const z = s.zakaznici.find((x) => x.id === f.zakaznikId);
     f.odberatel = snapshotOdberatele(z);
@@ -473,7 +480,7 @@ function detail(main, ctx, s, f) {
     await loadDocs(ctx, s, true); ctx.go('faktura', f.id);
   }));
   const mb = main.querySelector('#btn-mail');
-  if (mb) mb.onclick = async () => { const { odeslatDialog } = await import('./views-opakovani.js?v=0.6.3'); odeslatDialog(main.querySelector('#mail-box'), ctx, s, f); };
+  if (mb) mb.onclick = async () => { const { odeslatDialog } = await import('./views-opakovani.js?v=0.6.4'); odeslatDialog(main.querySelector('#mail-box'), ctx, s, f); };
   const eb = main.querySelector('#btn-edit-prev');
   if (eb) eb.onclick = () => editPrevzata(main.querySelector('#edit-box'), ctx, s, f);
   const dup = main.querySelector('#btn-dup');
@@ -657,7 +664,7 @@ function editPrevzata(box, ctx, s, f) {
     if (zid && zid !== f.zakaznikId) { f.zakaznikId = zid; f.odberatel = snapshotOdberatele(s.zakaznici.find((z) => z.id === zid)); }
     else if (zid) { f.odberatel = snapshotOdberatele(s.zakaznici.find((z) => z.id === zid)); }
     f.vs = d.get('vs').trim(); f.datumVystaveni = d.get('datumVystaveni'); f.datumSplatnosti = d.get('datumSplatnosti');
-    f.uvod = d.get('uvod').trim(); f.poznamka = d.get('poznamka').trim();
+    f.uvod = d.get('uvod').trim(); f.poznamka = d.get('poznamka').trim(); f.emaily = seznamEmailu(d.get('emaily')); f.jenTisk = d.get('jenTisk') === 'on';
     f.polozky = readItems().filter((p) => p.popis); f.celkem = soucet(f.polozky);
     f.stav = d.get('stav'); if (f.stav === 'zaplacena' && !(f.uhrady || []).length) f.uhrady = [{ datum: null, castka: f.celkem, zdroj: 'převzato', pozn: 'uhrazeno dle vyfakturuj.cz, datum neznámé', by: ctx.state.auth.email }];
     f.upraveno = true;
