@@ -1,8 +1,8 @@
 // ARTUR – etapa 1: adresář zákazníků a faktury.
-import * as C from './crypto.js?v=0.6.5';
-import { aresLookup, icoValid } from './czech.js?v=0.6.5';
-import { TYPY, STAVY, soucet, radkaCelkem, uhrazeno, stavPodleUhrad, poSplatnosti, dalsiCislo, vsZCisla, addDays, czk, datum, round2 } from './invoices.js?v=0.6.5';
-import { invoicePdfBlob, pdfFileName } from './pdf.js?v=0.6.5';
+import * as C from './crypto.js?v=0.6.6';
+import { aresLookup, icoValid } from './czech.js?v=0.6.6';
+import { TYPY, STAVY, soucet, radkaCelkem, uhrazeno, stavPodleUhrad, poSplatnosti, dalsiCislo, vsZCisla, addDays, czk, datum, round2 } from './invoices.js?v=0.6.6';
+import { invoicePdfBlob, pdfFileName } from './pdf.js?v=0.6.6';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
@@ -51,13 +51,21 @@ export function vypisInfo(s, t) {
 }
 export const vypisText = (vi) => (vi ? `výpis č. ${vi.cislo}/${vi.rok} (${vi.format})` : '');
 
+// Data se drží v paměti; aby byly vidět změny ostatních uživatelů, po nějaké době se načtou znovu.
+const OBNOVA_ADRESAR_MS = 30 * 1000;   // společný adresář je malý – obnovuje se často
+const OBNOVA_DOKLADY_MS = 3 * 60 * 1000;
 export async function loadDocs(ctx, s, force = false) {
   const A = jeAdresar(s) ? null : sdilenyAdresar(ctx);
-  if (s.docsLoaded && !force && (!A || A.docsLoaded)) { if (A) s.zakaznici = A.zakaznici; return; }
+  const ted = Date.now();
+  const staryA = A && (!A.docsLoaded || ted - (A.nactenoAt || 0) > OBNOVA_ADRESAR_MS);
+  if (A && staryA && s.docsLoaded && !force) {
+    const a = await loadOwn(ctx, A); A.zakaznici = a.zak; A.nactenoAt = ted; A.docsLoaded = true;
+  }
+  if (s.docsLoaded && !force && ted - (s.nactenoAt || 0) <= OBNOVA_DOKLADY_MS && (!A || A.docsLoaded)) { if (A) { s.zakaznici = A.zakaznici; s.adresar = A; } return; }
   const own = await loadOwn(ctx, s);
-  s.faktury = own.fa; s.sablony = own.sab; s.banka = own.bank; s.vypisy = own.vyp;
+  s.faktury = own.fa; s.sablony = own.sab; s.banka = own.bank; s.vypisy = own.vyp; s.nactenoAt = ted;
   if (A) {
-    if (!A.docsLoaded || force) { const a = await loadOwn(ctx, A); A.zakaznici = a.zak; A.faktury = []; A.sablony = []; A.docsLoaded = true; }
+    if (!A.docsLoaded || force || ted - (A.nactenoAt || 0) > OBNOVA_ADRESAR_MS) { const a = await loadOwn(ctx, A); A.zakaznici = a.zak; A.faktury = []; A.sablony = []; A.docsLoaded = true; A.nactenoAt = ted; }
     s.adresar = A;
     s.zakaznici = A.zakaznici;
     s.lokalniZak = own.zak.filter((z) => !z.presunuto);
@@ -478,7 +486,7 @@ function detail(main, ctx, s, f) {
     await loadDocs(ctx, s, true); ctx.go('faktura', f.id);
   }));
   const mb = main.querySelector('#btn-mail');
-  if (mb) mb.onclick = async () => { const { odeslatDialog } = await import('./views-opakovani.js?v=0.6.5'); odeslatDialog(main.querySelector('#mail-box'), ctx, s, f); };
+  if (mb) mb.onclick = async () => { const { odeslatDialog } = await import('./views-opakovani.js?v=0.6.6'); odeslatDialog(main.querySelector('#mail-box'), ctx, s, f); };
   const eb = main.querySelector('#btn-edit-prev');
   if (eb) eb.onclick = () => editPrevzata(main.querySelector('#edit-box'), ctx, s, f);
   const dup = main.querySelector('#btn-dup');
