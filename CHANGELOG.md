@@ -3,6 +3,9 @@
 Číslování: HLAVNÍ.ETAPA.OPRAVA. Druhé číslo odpovídá etapě vývoje, třetí opravám a drobnostem v ní.
 Každá verze je na GitHubu označená tagem `vX.Y.Z` a její kopie je ve složce FAKTUR\ARTUR-verze.
 
+## 0.6.8 (2026-12-01)
+- Oprava: koncept (i ze šablony), jehož odběratel v adresáři je archivovaný nebo sloučený, šel uložit jen po ručním výběru odběratele. Teď se předvybere platný záznam (podle sloučení, IČO nebo názvu). Totéž v editoru šablon; nové koncepty ze šablon dostanou rovnou platný záznam.
+
 ## 0.6.7 (2026-12-01)
 - E-maily: příjemci se berou z platného záznamu zákazníka i tehdy, když faktura odkazuje na sloučený/archivovaný záznam nebo na zákazníka z vlastního adresáře subjektu – dohledá se podle sloučení, IČO nebo názvu ve společném adresáři. Sloučení si nově pamatuje cílový záznam.
 

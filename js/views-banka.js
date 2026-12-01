@@ -1,9 +1,9 @@
 // ARTUR – etapa 4: výpisy z banky (GPC) a párování úhrad.
-import * as C from './crypto.js?v=0.6.7';
-import { parseGpc, sparuj, klicPohybu } from './gpc.js?v=0.6.7';
-import { parsePdfVypis } from './pdfvypis.js?v=0.6.7';
-import { STAVY, uhrazeno, stavPodleUhrad, czk, datum, round2 } from './invoices.js?v=0.6.7';
-import { esc, loadDocs, canWrite, saveZak, vypisInfo, vypisText, vypisRef, jeMesicni } from './views-fakturace.js?v=0.6.7';
+import * as C from './crypto.js?v=0.6.8';
+import { parseGpc, sparuj, klicPohybu } from './gpc.js?v=0.6.8';
+import { parsePdfVypis } from './pdfvypis.js?v=0.6.8';
+import { STAVY, uhrazeno, stavPodleUhrad, czk, datum, round2 } from './invoices.js?v=0.6.8';
+import { esc, loadDocs, canWrite, saveZak, vypisInfo, vypisText, vypisRef, jeMesicni } from './views-fakturace.js?v=0.6.8';
 
 const ucetBezBanky = (c) => String(c || '').split('/')[0].replace(/^0+/, '');
 

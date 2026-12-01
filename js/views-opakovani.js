@@ -1,8 +1,8 @@
 // ARTUR – etapa 3: šablony opakovaných faktur, měsíční fakturace, odeslání e-mailem.
-import { TYPY, soucet, radkaCelkem, dalsiCislo, vsZCisla, addDays, czk, datum, round2 } from './invoices.js?v=0.6.7';
-import { invoicePdfBlob, pdfFileName } from './pdf.js?v=0.6.7';
-import { sendMail, fillTemplate, VYCHOZI_PREDMET, VYCHOZI_TEXT, gmailToken, vyjmenuj } from './mail.js?v=0.6.7';
-import { esc, today, norm, loadDocs, saveDoc, canWrite, zakaznikText, snapshotOdberatele, polozkaRow, stavPill, seznamEmailu } from './views-fakturace.js?v=0.6.7';
+import { TYPY, soucet, radkaCelkem, dalsiCislo, vsZCisla, addDays, czk, datum, round2 } from './invoices.js?v=0.6.8';
+import { invoicePdfBlob, pdfFileName } from './pdf.js?v=0.6.8';
+import { sendMail, fillTemplate, VYCHOZI_PREDMET, VYCHOZI_TEXT, gmailToken, vyjmenuj } from './mail.js?v=0.6.8';
+import { esc, today, norm, loadDocs, saveDoc, canWrite, zakaznikText, snapshotOdberatele, polozkaRow, stavPill, seznamEmailu, zakaznikFaktury } from './views-fakturace.js?v=0.6.8';
 
 export const MESICE = ['leden', 'únor', 'březen', 'duben', 'květen', 'červen', 'červenec', 'srpen', 'září', 'říjen', 'listopad', 'prosinec'];
 const MESICE_V = ['lednu', 'únoru', 'březnu', 'dubnu', 'květnu', 'červnu', 'červenci', 'srpnu', 'září', 'říjnu', 'listopadu', 'prosinci'];
@@ -38,7 +38,7 @@ export function jeKFakturaci(t, mesic) {
 
 /** Vytvoří koncept faktury ze šablony pro měsíc vystavení. */
 export function konceptZeSablony(s, t, mesic) {
-  const z = s.zakaznici.find((x) => x.id === t.zakaznikId);
+  const z = zakaznikFaktury(s, t);
   const obdobi = t.obdobi === 'predchozi' ? posunMesic(mesic, -1) : mesic;
   const [y, m] = mesic.split('-').map(Number);
   const den = Math.min(Number(t.den || 1), new Date(Date.UTC(y, m, 0)).getUTCDate());
@@ -51,7 +51,7 @@ export function konceptZeSablony(s, t, mesic) {
     typ: t.typ || 'faktura', stav: 'koncept', datumVystaveni: dv, obdobiYm: obdobi, ...(t.emaily?.length ? { emaily: [...t.emaily] } : {}), ...(t.jenTisk ? { jenTisk: true } : {}),
     splatnostDni: Math.round((Date.parse(splatnost) - Date.parse(dv)) / 864e5), datumSplatnosti: splatnost,
     uvod: t.uvod ?? s.data.uvodText ?? '', poznamka: t.poznamka || '', polozky, celkem: soucet(polozky),
-    zakaznikId: t.zakaznikId, odberatel: snapshotOdberatele(z), ucetCislo: ucet?.cislo || '', ucet,
+    zakaznikId: z?.id || t.zakaznikId, odberatel: snapshotOdberatele(z), ucetCislo: ucet?.cislo || '', ucet,
     sablonaId: t.id, sablonaMesic: mesic, uhrady: [], historie: [],
   };
 }
@@ -88,21 +88,8 @@ export async function odeslatEmail(ctx, s, faktury, { to, predmet, text }) {
 }
 export const odeslatFakturu = (ctx, s, f, msg) => odeslatEmail(ctx, s, [f], msg);
 
-/**
- * Zákazník faktury v (společném) adresáři. Když je původní záznam sloučený/archivovaný nebo ve vlastním
- * adresáři subjektu, najde platný záznam podle sloučení, IČO nebo názvu – aby platil aktuální e-mail.
- */
-export function zakaznikFaktury(s, f) {
-  const vsichni = s.zakaznici || [];
-  let z = vsichni.find((x) => x.id === f.zakaznikId);
-  for (let i = 0; z && z.archiv && z.sloucenoDo && i < 5; i++) z = vsichni.find((x) => x.id === z.sloucenoDo) || z;
-  if (z && !z.archiv) return z;
-  const ico = (z?.ico || f.odberatel?.ico || '').trim();
-  const nazev = norm(z?.nazev || f.odberatel?.nazev || '');
-  return (ico && vsichni.find((x) => !x.archiv && x.ico === ico)) || (nazev && vsichni.find((x) => !x.archiv && norm(x.nazev) === nazev)) || z || null;
-}
-
 /** Příjemci faktury: e-mail zadaný přímo u faktury (ze šablony) má přednost před adresářem. */
+export { zakaznikFaktury };
 export function prijemci(s, f) {
   if (f.emaily?.length) return f.emaily.filter(Boolean);
   const z = zakaznikFaktury(s, f);
@@ -225,7 +212,7 @@ export async function viewSablony(main, ctx) {
   main.querySelector('#btn-navrh').onclick = () => navrh(main.querySelector('#navrh'), ctx, s);
 }
 
-const zakNazev = (s, t) => s.zakaznici.find((z) => z.id === t.zakaznikId)?.nazev || '?';
+const zakNazev = (s, t) => zakaznikFaktury(s, t)?.nazev || '?';
 
 /** Najde poslední fakturu každého zákazníka (z posledních 3 měsíců) a navrhne z ní šablonu. */
 export function navrhySablon(s, dnes = today()) {
@@ -295,13 +282,14 @@ export async function viewSablona(main, ctx) {
     : s.sablony.find((x) => x.id === id);
   if (!t) { main.insertAdjacentHTML('beforeend', '<p>Šablona nenalezena.</p>'); return; }
   const rw = canWrite(ctx, s);
-  const zak = s.zakaznici.filter((z) => !z.archiv || z.id === t.zakaznikId);
+  const zSel = zakaznikFaktury(s, t)?.id || t.zakaznikId;
+  const zak = s.zakaznici.filter((z) => !z.archiv || z.id === zSel);
   main.insertAdjacentHTML('beforeend', `
     <p><button class="link" id="back">← Opakované faktury</button></p>
     <h1>${id === 'nova' ? 'Nová šablona' : 'Šablona – ' + esc(zakNazev(s, t))}</h1>
     <form id="f-sab" class="form2 wide"><fieldset ${rw ? '' : 'disabled'}>
       <div class="row">
-        <label class="grow">Odběratel<select name="zakaznikId" required><option value="">— vyberte —</option>${zak.map((z) => `<option value="${esc(z.id)}" ${z.id === t.zakaznikId ? 'selected' : ''}>${esc(zakaznikText(z))}</option>`).join('')}</select></label>
+        <label class="grow">Odběratel<select name="zakaznikId" required><option value="">— vyberte —</option>${zak.map((z) => `<option value="${esc(z.id)}" ${z.id === zSel ? 'selected' : ''}>${esc(zakaznikText(z))}</option>`).join('')}</select></label>
         <label>Typ<select name="typ">${['faktura', 'zalohova'].map((x) => `<option value="${x}" ${t.typ === x ? 'selected' : ''}>${TYPY[x].nazev}</option>`).join('')}</select></label>
       </div>
       <div class="row">

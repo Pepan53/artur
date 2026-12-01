@@ -1,8 +1,8 @@
 // ARTUR – etapa 1: adresář zákazníků a faktury.
-import * as C from './crypto.js?v=0.6.7';
-import { aresLookup, icoValid } from './czech.js?v=0.6.7';
-import { TYPY, STAVY, soucet, radkaCelkem, uhrazeno, stavPodleUhrad, poSplatnosti, dalsiCislo, vsZCisla, addDays, czk, datum, round2 } from './invoices.js?v=0.6.7';
-import { invoicePdfBlob, pdfFileName } from './pdf.js?v=0.6.7';
+import * as C from './crypto.js?v=0.6.8';
+import { aresLookup, icoValid } from './czech.js?v=0.6.8';
+import { TYPY, STAVY, soucet, radkaCelkem, uhrazeno, stavPodleUhrad, poSplatnosti, dalsiCislo, vsZCisla, addDays, czk, datum, round2 } from './invoices.js?v=0.6.8';
+import { invoicePdfBlob, pdfFileName } from './pdf.js?v=0.6.8';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
@@ -38,6 +38,20 @@ export function jeMesicni(v) {
 export function vypisRef(v, format) {
   return { id: v.id || ['vyp', v.ucet, v.datum, v.cislo].join('_'), cislo: v.cislo, rok: v.datum.slice(0, 4), format: format || v.format || (/\.pdf$/i.test(v.soubor || '') ? 'PDF' : 'GPC'), mesicni: jeMesicni(v) };
 }
+/**
+ * Zákazník faktury v (společném) adresáři. Když je původní záznam sloučený/archivovaný nebo ve vlastním
+ * adresáři subjektu, najde platný záznam podle sloučení, IČO nebo názvu – aby platil aktuální e-mail.
+ */
+export function zakaznikFaktury(s, f) {
+  const vsichni = s.zakaznici || [];
+  let z = vsichni.find((x) => x.id === f.zakaznikId);
+  for (let i = 0; z && z.archiv && z.sloucenoDo && i < 5; i++) z = vsichni.find((x) => x.id === z.sloucenoDo) || z;
+  if (z && !z.archiv) return z;
+  const ico = (z?.ico || f.odberatel?.ico || '').trim();
+  const nazev = norm(z?.nazev || f.odberatel?.nazev || '');
+  return (ico && vsichni.find((x) => !x.archiv && x.ico === ico)) || (nazev && vsichni.find((x) => !x.archiv && norm(x.nazev) === nazev)) || z || null;
+}
+
 /** Seznam e-mailů z textu (oddělené čárkou, středníkem nebo mezerou). */
 export const seznamEmailu = (v) => [...new Set(String(v || '').split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean))];
 
@@ -310,7 +324,8 @@ export async function viewFaktura(main, ctx) {
 }
 
 function editor(main, ctx, s, f) {
-  const zak = s.zakaznici.filter((z) => !z.archiv || z.id === f.zakaznikId);
+  const zSel = zakaznikFaktury(s, f)?.id || f.zakaznikId;
+  const zak = s.zakaznici.filter((z) => !z.archiv || z.id === zSel);
   const ucty = s.data.ucty || [];
   main.insertAdjacentHTML('beforeend', `
     <p><button class="link" id="back">← Faktury</button></p>
@@ -318,7 +333,7 @@ function editor(main, ctx, s, f) {
     <form id="f-fa" class="form2 wide">
       <div class="row">
         <label>Typ dokladu<select name="typ">${['faktura', 'zalohova'].map((t) => `<option value="${t}" ${f.typ === t ? 'selected' : ''}>${TYPY[t].nazev}</option>`).join('')}</select></label>
-        <label class="grow">Odběratel<select name="zakaznikId" required><option value="">— vyberte z adresáře —</option>${zak.map((z) => `<option value="${esc(z.id)}" ${z.id === f.zakaznikId ? 'selected' : ''}>${esc(zakaznikText(z))}</option>`).join('')}</select></label>
+        <label class="grow">Odběratel<select name="zakaznikId" required><option value="">— vyberte z adresáře —</option>${zak.map((z) => `<option value="${esc(z.id)}" ${z.id === zSel ? 'selected' : ''}>${esc(zakaznikText(z))}</option>`).join('')}</select></label>
         <button type="button" id="btn-new-zak2" class="small">+ nový zákazník</button>
       </div>
       <div class="row">
@@ -486,7 +501,7 @@ function detail(main, ctx, s, f) {
     await loadDocs(ctx, s, true); ctx.go('faktura', f.id);
   }));
   const mb = main.querySelector('#btn-mail');
-  if (mb) mb.onclick = async () => { const { odeslatDialog } = await import('./views-opakovani.js?v=0.6.7'); odeslatDialog(main.querySelector('#mail-box'), ctx, s, f); };
+  if (mb) mb.onclick = async () => { const { odeslatDialog } = await import('./views-opakovani.js?v=0.6.8'); odeslatDialog(main.querySelector('#mail-box'), ctx, s, f); };
   const eb = main.querySelector('#btn-edit-prev');
   if (eb) eb.onclick = () => editPrevzata(main.querySelector('#edit-box'), ctx, s, f);
   const dup = main.querySelector('#btn-dup');
@@ -634,13 +649,15 @@ export async function viewImport(main, ctx) {
 
 // ---------------------------------------------------------------- úprava vystavené nebo převzaté faktury
 function editPrevzata(box, ctx, s, f) {
-  const zak = s.zakaznici;
+  // u vystavené faktury se odběratel nemění, dokud ho uživatel sám nevybere (archivovaný záznam = ponechat údaje z faktury)
+  const zSel = s.zakaznici.find((z) => z.id === f.zakaznikId && !z.archiv)?.id || '';
+  const zak = s.zakaznici.filter((z) => !z.archiv);
   box.classList.remove('hidden');
   box.innerHTML = `<form id="f-prev" class="box form2 wide">
     <h2>Úprava faktury ${esc(f.cislo)}</h2>
     <p class="muted small">${f.zdroj === 'vyfakturuj' ? `Opravte údaje podle originálu (${esc(f.archiv?.soubor)}, strana ${esc(f.archiv?.strana)}). ` : ''}Číslo faktury zůstává. Každá změna se zapíše do historie faktury. Pokud už faktura odešla zákazníkovi, pošlete mu po opravě nové PDF.</p>
     <div class="row">
-      <label class="grow">Odběratel<select name="zakaznikId"><option value="">— ponechat údaje z faktury —</option>${zak.map((z) => `<option value="${esc(z.id)}" ${z.id === f.zakaznikId ? 'selected' : ''}>${esc(zakaznikText(z))}</option>`).join('')}</select></label>
+      <label class="grow">Odběratel<select name="zakaznikId"><option value="">— ponechat údaje z faktury —</option>${zak.map((z) => `<option value="${esc(z.id)}" ${z.id === zSel ? 'selected' : ''}>${esc(zakaznikText(z))}</option>`).join('')}</select></label>
       <label>VS<input name="vs" value="${esc(f.vs)}"></label>
     </div>
     <div class="row">
