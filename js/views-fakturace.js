@@ -1,8 +1,8 @@
 // ARTUR – etapa 1: adresář zákazníků a faktury.
-import * as C from './crypto.js?v=0.6.6';
-import { aresLookup, icoValid } from './czech.js?v=0.6.6';
-import { TYPY, STAVY, soucet, radkaCelkem, uhrazeno, stavPodleUhrad, poSplatnosti, dalsiCislo, vsZCisla, addDays, czk, datum, round2 } from './invoices.js?v=0.6.6';
-import { invoicePdfBlob, pdfFileName } from './pdf.js?v=0.6.6';
+import * as C from './crypto.js?v=0.6.7';
+import { aresLookup, icoValid } from './czech.js?v=0.6.7';
+import { TYPY, STAVY, soucet, radkaCelkem, uhrazeno, stavPodleUhrad, poSplatnosti, dalsiCislo, vsZCisla, addDays, czk, datum, round2 } from './invoices.js?v=0.6.7';
+import { invoicePdfBlob, pdfFileName } from './pdf.js?v=0.6.7';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
@@ -187,7 +187,7 @@ export async function viewZakaznik(main, ctx) {
         f.historie = [...(f.historie || []), { at: now, by: me, akce: `odběratel opraven: ${pred} → ${cil.nazev}${cil.ico ? ' (IČO ' + cil.ico + ')' : ''}` }];
         await saveDoc(ctx, s, 'fa', f);
       }
-      z.archiv = true; z.poznamka = [z.poznamka, `sloučeno do ${cil.nazev} ${now.slice(0, 10)}`].filter(Boolean).join('; ');
+      z.archiv = true; z.sloucenoDo = cil.id; z.poznamka = [z.poznamka, `sloučeno do ${cil.nazev} ${now.slice(0, 10)}`].filter(Boolean).join('; ');
       await saveZak(ctx, s, z);
       for (const t of (s.sablony || []).filter((t) => t.zakaznikId === z.id)) { t.zakaznikId = cil.id; await saveDoc(ctx, s, 'sab', t); }
       await ctx.audit(s.id, 'zakaznik.slouceno', `${z.nazev} ${z.ico || ''} → ${cil.nazev} ${cil.ico || ''}: ${fa.length} faktur`);
@@ -486,7 +486,7 @@ function detail(main, ctx, s, f) {
     await loadDocs(ctx, s, true); ctx.go('faktura', f.id);
   }));
   const mb = main.querySelector('#btn-mail');
-  if (mb) mb.onclick = async () => { const { odeslatDialog } = await import('./views-opakovani.js?v=0.6.6'); odeslatDialog(main.querySelector('#mail-box'), ctx, s, f); };
+  if (mb) mb.onclick = async () => { const { odeslatDialog } = await import('./views-opakovani.js?v=0.6.7'); odeslatDialog(main.querySelector('#mail-box'), ctx, s, f); };
   const eb = main.querySelector('#btn-edit-prev');
   if (eb) eb.onclick = () => editPrevzata(main.querySelector('#edit-box'), ctx, s, f);
   const dup = main.querySelector('#btn-dup');

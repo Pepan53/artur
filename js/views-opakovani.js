@@ -1,8 +1,8 @@
 // ARTUR – etapa 3: šablony opakovaných faktur, měsíční fakturace, odeslání e-mailem.
-import { TYPY, soucet, radkaCelkem, dalsiCislo, vsZCisla, addDays, czk, datum, round2 } from './invoices.js?v=0.6.6';
-import { invoicePdfBlob, pdfFileName } from './pdf.js?v=0.6.6';
-import { sendMail, fillTemplate, VYCHOZI_PREDMET, VYCHOZI_TEXT, gmailToken, vyjmenuj } from './mail.js?v=0.6.6';
-import { esc, today, norm, loadDocs, saveDoc, canWrite, zakaznikText, snapshotOdberatele, polozkaRow, stavPill, seznamEmailu } from './views-fakturace.js?v=0.6.6';
+import { TYPY, soucet, radkaCelkem, dalsiCislo, vsZCisla, addDays, czk, datum, round2 } from './invoices.js?v=0.6.7';
+import { invoicePdfBlob, pdfFileName } from './pdf.js?v=0.6.7';
+import { sendMail, fillTemplate, VYCHOZI_PREDMET, VYCHOZI_TEXT, gmailToken, vyjmenuj } from './mail.js?v=0.6.7';
+import { esc, today, norm, loadDocs, saveDoc, canWrite, zakaznikText, snapshotOdberatele, polozkaRow, stavPill, seznamEmailu } from './views-fakturace.js?v=0.6.7';
 
 export const MESICE = ['leden', 'únor', 'březen', 'duben', 'květen', 'červen', 'červenec', 'srpen', 'září', 'říjen', 'listopad', 'prosinec'];
 const MESICE_V = ['lednu', 'únoru', 'březnu', 'dubnu', 'květnu', 'červnu', 'červenci', 'srpnu', 'září', 'říjnu', 'listopadu', 'prosinci'];
@@ -88,10 +88,24 @@ export async function odeslatEmail(ctx, s, faktury, { to, predmet, text }) {
 }
 export const odeslatFakturu = (ctx, s, f, msg) => odeslatEmail(ctx, s, [f], msg);
 
+/**
+ * Zákazník faktury v (společném) adresáři. Když je původní záznam sloučený/archivovaný nebo ve vlastním
+ * adresáři subjektu, najde platný záznam podle sloučení, IČO nebo názvu – aby platil aktuální e-mail.
+ */
+export function zakaznikFaktury(s, f) {
+  const vsichni = s.zakaznici || [];
+  let z = vsichni.find((x) => x.id === f.zakaznikId);
+  for (let i = 0; z && z.archiv && z.sloucenoDo && i < 5; i++) z = vsichni.find((x) => x.id === z.sloucenoDo) || z;
+  if (z && !z.archiv) return z;
+  const ico = (z?.ico || f.odberatel?.ico || '').trim();
+  const nazev = norm(z?.nazev || f.odberatel?.nazev || '');
+  return (ico && vsichni.find((x) => !x.archiv && x.ico === ico)) || (nazev && vsichni.find((x) => !x.archiv && norm(x.nazev) === nazev)) || z || null;
+}
+
 /** Příjemci faktury: e-mail zadaný přímo u faktury (ze šablony) má přednost před adresářem. */
 export function prijemci(s, f) {
   if (f.emaily?.length) return f.emaily.filter(Boolean);
-  const z = s.zakaznici.find((x) => x.id === f.zakaznikId);
+  const z = zakaznikFaktury(s, f);
   return (z?.emaily?.length ? z.emaily : (f.odberatel?.email ? [f.odberatel.email] : [])).filter(Boolean);
 }
 
@@ -104,7 +118,7 @@ export function emailSkupiny(s, faktury, vyjmute = new Set()) {
   for (const f of [...faktury].sort((a, b) => String(a.cislo).localeCompare(String(b.cislo)))) {
     const to = prijemci(s, f);
     if (!to.length) { bezEmailu.push(f); continue; }
-    const z = s.zakaznici.find((x) => x.id === f.zakaznikId);
+    const z = zakaznikFaktury(s, f);
     const key = vyjmute.has(f.id) ? 'v:' + f.id : z?.samostatne ? 'z:' + (z.id || f.id) : [...new Set(to.map((x) => x.toLowerCase()))].sort().join(',');
     if (!skupiny.has(key)) skupiny.set(key, { key, to, faktury: [], zakaznici: [], vyjmuta: vyjmute.has(f.id) });
     const g = skupiny.get(key); g.faktury.push(f);
@@ -475,7 +489,7 @@ export async function viewMesic(main, ctx) {
 // ---------------------------------------------------------------- odeslání jedné faktury (z detailu)
 export function odeslatDialog(box, ctx, s, f) {
   const to = prijemci(s, f);
-  const z = s.zakaznici.find((x) => x.id === f.zakaznikId);
+  const z = zakaznikFaktury(s, f);
   const tx = textSkupiny(s, { to, faktury: [f], zakaznici: z ? [z] : [] }, ctx.state.user?.podpis || '');
   box.innerHTML = `<h2>Odeslat e-mailem</h2>
     <label>Komu (oddělte čárkou)<input name="to" value="${esc(to.join(', '))}"></label>

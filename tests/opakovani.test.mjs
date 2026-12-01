@@ -36,3 +36,17 @@ assert.equal(jeKonecMesice({ datumVystaveni: '2026-02-01', datumSplatnosti: '202
 assert.equal(jeKonecMesice({ datumVystaveni: '2026-11-01', datumSplatnosti: '2026-11-15' }), false);
 assert.equal(jeKonecMesice({ datumVystaveni: '2026-11-01', datumSplatnosti: '2026-12-01' }), false);
 console.log('jeKonecMesice OK');
+{
+  const { zakaznikFaktury, prijemci } = await import('../js/views-opakovani.js');
+  const s = { zakaznici: [
+    { id: 'a', nazev: 'POSTME s.r.o.', ico: '09474595', archiv: true, emaily: [] },
+    { id: 'b', nazev: 'POSTME s.r.o.', ico: '09474595', emaily: ['info@postme.cz'] },
+    { id: 'c', nazev: 'Stará', archiv: true, sloucenoDo: 'd' }, { id: 'd', nazev: 'Nová', emaily: ['nova@x.cz'] },
+  ] };
+  assert.equal(zakaznikFaktury(s, { zakaznikId: 'a' }).id, 'b');
+  assert.deepEqual(prijemci(s, { zakaznikId: 'a' }), ['info@postme.cz']);
+  assert.deepEqual(prijemci(s, { zakaznikId: 'lokalni-x', odberatel: { nazev: 'POSTME s.r.o.', ico: '09474595' } }), ['info@postme.cz']);
+  assert.deepEqual(prijemci(s, { zakaznikId: 'c' }), ['nova@x.cz']);
+  assert.deepEqual(prijemci(s, { zakaznikId: 'b', emaily: ['jiny@x.cz'] }), ['jiny@x.cz']);
+  console.log('zakaznikFaktury OK');
+}

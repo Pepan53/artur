@@ -3,6 +3,9 @@
 Číslování: HLAVNÍ.ETAPA.OPRAVA. Druhé číslo odpovídá etapě vývoje, třetí opravám a drobnostem v ní.
 Každá verze je na GitHubu označená tagem `vX.Y.Z` a její kopie je ve složce FAKTUR\ARTUR-verze.
 
+## 0.6.7 (2026-12-01)
+- E-maily: příjemci se berou z platného záznamu zákazníka i tehdy, když faktura odkazuje na sloučený/archivovaný záznam nebo na zákazníka z vlastního adresáře subjektu – dohledá se podle sloučení, IČO nebo názvu ve společném adresáři. Sloučení si nově pamatuje cílový záznam.
+
 ## 0.6.6 (2026-12-01)
 - Změny ostatních uživatelů se projeví bez nového přihlášení: společný adresář se při přechodu mezi obrazovkami načte znovu nejpozději po 30 s, faktury a ostatní doklady subjektu po 3 minutách.
 
