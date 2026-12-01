@@ -1,8 +1,8 @@
 // ARTUR – etapa 3: šablony opakovaných faktur, měsíční fakturace, odeslání e-mailem.
-import { TYPY, soucet, radkaCelkem, dalsiCislo, vsZCisla, addDays, czk, datum, round2 } from './invoices.js?v=0.6.10';
-import { invoicePdfBlob, pdfFileName } from './pdf.js?v=0.6.10';
-import { sendMail, fillTemplate, VYCHOZI_PREDMET, VYCHOZI_TEXT, gmailToken, vyjmenuj, pripravGmail } from './mail.js?v=0.6.10';
-import { esc, today, norm, loadDocs, saveDoc, canWrite, zakaznikText, snapshotOdberatele, polozkaRow, stavPill, seznamEmailu, zakaznikFaktury } from './views-fakturace.js?v=0.6.10';
+import { TYPY, soucet, radkaCelkem, dalsiCislo, vsZCisla, addDays, czk, datum, round2 } from './invoices.js?v=0.6.11';
+import { invoicePdfBlob, pdfFileName } from './pdf.js?v=0.6.11';
+import { sendMail, fillTemplate, VYCHOZI_PREDMET, VYCHOZI_TEXT, gmailToken, vyjmenuj, pripravGmail } from './mail.js?v=0.6.11';
+import { esc, today, norm, loadDocs, saveDoc, canWrite, zakaznikText, snapshotOdberatele, polozkaRow, stavPill, seznamEmailu, zakaznikFaktury } from './views-fakturace.js?v=0.6.11';
 
 export const MESICE = ['leden', 'únor', 'březen', 'duben', 'květen', 'červen', 'červenec', 'srpen', 'září', 'říjen', 'listopad', 'prosinec'];
 const MESICE_V = ['lednu', 'únoru', 'březnu', 'dubnu', 'květnu', 'červnu', 'červenci', 'srpnu', 'září', 'říjnu', 'listopadu', 'prosinci'];
@@ -72,19 +72,24 @@ async function vystavit(ctx, s, f) {
 }
 
 /** Odešle jeden e-mail s jednou nebo více fakturami a zapíše to do každé z nich. */
-export async function odeslatEmail(ctx, s, faktury, { to, predmet, text }) {
-  const attachments = [];
-  for (const f of faktury) attachments.push({ name: pdfFileName(f, s.data), blob: await invoicePdfBlob(f, s.data) });
-  const kopie = s.data.emailKopie !== false ? [ctx.state.auth.email] : [];
-  await sendMail(ctx.state.auth.email, { to, bcc: kopie, subject: predmet, text, attachments });
-  const at = new Date().toISOString(); const me = ctx.state.auth.email;
-  for (const f of faktury) {
-    const spolu = faktury.filter((x) => x !== f).map((x) => x.cislo);
-    f.odeslano = [...(f.odeslano || []), { at, by: me, to, spolu }];
-    f.historie = [...(f.historie || []), { at, by: me, akce: `odesláno e-mailem na ${to.join(', ')}${spolu.length ? ` (v jednom e-mailu s ${spolu.join(', ')})` : ''}` }];
-    await saveDoc(ctx, s, 'fa', f);
+export async function odeslatEmail(ctx, s, faktury, { to, predmet, text }, { rucne = false } = {}) {
+  const krok = async (nazev, fn) => { try { return await fn(); } catch (e) { console.error('ARTUR odeslání –', nazev, e); throw new Error(`${nazev}: ${e.message}`); } };
+  if (!rucne) {
+    const attachments = [];
+    for (const f of faktury) attachments.push({ name: pdfFileName(f, s.data), blob: await krok(`PDF faktury ${f.cislo}`, () => invoicePdfBlob(f, s.data)) });
+    const kopie = s.data.emailKopie !== false ? [ctx.state.auth.email] : [];
+    await krok('Gmail', () => sendMail(ctx.state.auth.email, { to, bcc: kopie, subject: predmet, text, attachments }));
   }
-  await ctx.audit(s.id, 'faktura.odeslana', `${faktury.map((f) => f.cislo).join(', ')} → ${to.join(', ')}`);
+  const at = new Date().toISOString(); const me = ctx.state.auth.email;
+  await krok('Záznam o odeslání', async () => {
+    for (const f of faktury) {
+      const spolu = faktury.filter((x) => x !== f).map((x) => x.cislo);
+      f.odeslano = [...(f.odeslano || []), { at, by: me, to, spolu, ...(rucne ? { rucne: true } : {}) }];
+      f.historie = [...(f.historie || []), { at, by: me, akce: `${rucne ? 'označeno jako odeslané mimo ARTURa' : 'odesláno e-mailem'} na ${to.join(', ')}${spolu.length ? ` (v jednom e-mailu s ${spolu.join(', ')})` : ''}` }];
+      await saveDoc(ctx, s, 'fa', f);
+    }
+  });
+  await ctx.audit(s.id, rucne ? 'faktura.odeslana.rucne' : 'faktura.odeslana', `${faktury.map((f) => f.cislo).join(', ')} → ${to.join(', ')}`);
 }
 export const odeslatFakturu = (ctx, s, f, msg) => odeslatEmail(ctx, s, [f], msg);
 
@@ -400,7 +405,8 @@ export async function viewMesic(main, ctx) {
           <details ${g.vyjmuta ? 'open' : ''}><summary>Předmět: ${esc(tx.predmet)}</summary>
             <label>Komu (oddělte čárkou)<input class="m-to" value="${esc(g.to.join(', '))}"></label>
             <label>Předmět<input class="m-predmet" value="${esc(tx.predmet)}"></label>
-            <label>Text<textarea class="m-text" rows="9">${esc(tx.text)}</textarea></label></details>
+            <label>Text<textarea class="m-text" rows="9">${esc(tx.text)}</textarea></label>
+            ${rw ? `<p><button class="small" data-rucne="${i}">Odeslal(a) jsem mimo ARTURa – označit jako odeslané</button></p>` : ''}</details>
         </div>`; }).join('')}</div>
         ${rw ? `<button class="primary" id="btn-odeslat">Odeslat vybrané e-maily</button>` : ''}` : `<p>${neodeslane.length ? '' : 'Žádné vystavené faktury k odeslání.'}</p>`}
       ${skup.bezEmailu.length ? `<p class="warn small">Bez e-mailu (doplňte v Adresáři): ${skup.bezEmailu.map((f) => `<button class="link" data-open="${esc(f.id)}">${esc(f.cislo)}</button> ${esc(f.odberatel?.nazev || '')}`).join(', ')}</p>` : ''}
@@ -452,6 +458,13 @@ export async function viewMesic(main, ctx) {
     const a = document.createElement('a'); a.href = url; a.download = pdfFileName(f, s.data); a.click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
   }));
   main.querySelectorAll('[data-vyjmout]').forEach((c) => (c.onchange = () => { vyjmute.add(c.dataset.vyjmout); ctx.render(); }));
+  main.querySelectorAll('[data-rucne]').forEach((b) => (b.onclick = async () => {
+    const g = skup.skupiny[Number(b.dataset.rucne)];
+    const to = b.closest('.mail-card').querySelector('.m-to').value.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
+    if (!confirm(`Označit ${g.faktury.map((f) => f.cislo).join(', ')} jako odeslané na ${to.join(', ')}? ARTUR nic neposílá, jen to zapíše.`)) return;
+    try { await odeslatEmail(ctx, s, g.faktury, { to }, { rucne: true }); } catch (e) { return ctx.toast(e.message, 'err'); }
+    await loadDocs(ctx, s, true); ctx.flash('Označeno jako odeslané.'); ctx.render();
+  }));
   main.querySelectorAll('[data-vratit]').forEach((b) => (b.onclick = () => { vyjmute.delete(b.dataset.vratit); ctx.render(); }));
   const b3 = main.querySelector('#btn-odeslat');
   if (b3) b3.onclick = async () => {
