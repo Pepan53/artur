@@ -3,6 +3,9 @@
 Číslování: HLAVNÍ.ETAPA.OPRAVA. Druhé číslo odpovídá etapě vývoje, třetí opravám a drobnostem v ní.
 Každá verze je na GitHubu označená tagem `vX.Y.Z` a její kopie je ve složce FAKTUR\ARTUR-verze.
 
+## 0.6.12 (2026-12-01)
+- Když uživatel ještě nemá klíč ke Společnému adresáři, nevidí zákazníky (v konceptu nejde vybrat odběratele). ARTUR to teď v Adresáři, v konceptu faktury a v Měsíční fakturaci řekne a poradí, kdo mu má klíč udělit.
+
 ## 0.6.11 (2026-12-01)
 - Odesílání: chybová hláška říká, ve kterém kroku selhalo (PDF faktury / Gmail / záznam o odeslání), podrobnosti jdou do konzole prohlížeče.
 - E-mail k odeslání lze označit „Odeslal(a) jsem mimo ARTURa“ – zapíše se do historie faktury a zmizí ze seznamu, nic se neposílá.

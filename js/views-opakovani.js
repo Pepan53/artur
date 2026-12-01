@@ -1,8 +1,8 @@
 // ARTUR – etapa 3: šablony opakovaných faktur, měsíční fakturace, odeslání e-mailem.
-import { TYPY, soucet, radkaCelkem, dalsiCislo, vsZCisla, addDays, czk, datum, round2 } from './invoices.js?v=0.6.11';
-import { invoicePdfBlob, pdfFileName } from './pdf.js?v=0.6.11';
-import { sendMail, fillTemplate, VYCHOZI_PREDMET, VYCHOZI_TEXT, gmailToken, vyjmenuj, pripravGmail } from './mail.js?v=0.6.11';
-import { esc, today, norm, loadDocs, saveDoc, canWrite, zakaznikText, snapshotOdberatele, polozkaRow, stavPill, seznamEmailu, zakaznikFaktury } from './views-fakturace.js?v=0.6.11';
+import { TYPY, soucet, radkaCelkem, dalsiCislo, vsZCisla, addDays, czk, datum, round2 } from './invoices.js?v=0.6.12';
+import { invoicePdfBlob, pdfFileName } from './pdf.js?v=0.6.12';
+import { sendMail, fillTemplate, VYCHOZI_PREDMET, VYCHOZI_TEXT, gmailToken, vyjmenuj, pripravGmail } from './mail.js?v=0.6.12';
+import { esc, today, norm, loadDocs, saveDoc, canWrite, zakaznikText, snapshotOdberatele, polozkaRow, stavPill, seznamEmailu, zakaznikFaktury, adresarBezPristupu } from './views-fakturace.js?v=0.6.12';
 
 export const MESICE = ['leden', 'únor', 'březen', 'duben', 'květen', 'červen', 'červenec', 'srpen', 'září', 'říjen', 'listopad', 'prosinec'];
 const MESICE_V = ['lednu', 'únoru', 'březnu', 'dubnu', 'květnu', 'červnu', 'červenci', 'srpnu', 'září', 'říjnu', 'listopadu', 'prosinci'];
@@ -363,6 +363,7 @@ export async function viewSablona(main, ctx) {
 // ---------------------------------------------------------------- MĚSÍČNÍ FAKTURACE
 export async function viewMesic(main, ctx) {
   const s = ctx.needSubject(main); if (!s) return;
+  main.insertAdjacentHTML('beforeend', adresarBezPristupu(ctx));
   await loadDocs(ctx, s);
   const rw = canWrite(ctx, s);
   const st = ctx.state.ui.mesic ||= { mesic: ym(new Date().getFullYear(), new Date().getMonth() + 1) };

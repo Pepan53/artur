@@ -1,8 +1,8 @@
 // ARTUR – etapa 1: adresář zákazníků a faktury.
-import * as C from './crypto.js?v=0.6.11';
-import { aresLookup, icoValid } from './czech.js?v=0.6.11';
-import { TYPY, STAVY, soucet, radkaCelkem, uhrazeno, stavPodleUhrad, poSplatnosti, dalsiCislo, vsZCisla, addDays, czk, datum, round2 } from './invoices.js?v=0.6.11';
-import { invoicePdfBlob, pdfFileName } from './pdf.js?v=0.6.11';
+import * as C from './crypto.js?v=0.6.12';
+import { aresLookup, icoValid } from './czech.js?v=0.6.12';
+import { TYPY, STAVY, soucet, radkaCelkem, uhrazeno, stavPodleUhrad, poSplatnosti, dalsiCislo, vsZCisla, addDays, czk, datum, round2 } from './invoices.js?v=0.6.12';
+import { invoicePdfBlob, pdfFileName } from './pdf.js?v=0.6.12';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
@@ -13,6 +13,11 @@ export const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, 
 // Společný adresář = zvláštní subjekt (meta.druh === 'adresar') s vlastním klíčem, sdílený všemi uživateli.
 export const jeAdresar = (s) => s?.meta?.druh === 'adresar';
 export const sdilenyAdresar = (ctx) => ctx.state.subjects.find((x) => jeAdresar(x) && x.access === 'ok') || null;
+/** Upozornění, když společný adresář existuje, ale přihlášený k němu ještě nemá klíč (pak nevidí zákazníky). */
+export function adresarBezPristupu(ctx) {
+  const a = ctx.state.subjects.find((x) => jeAdresar(x) && x.access !== 'ok');
+  return a ? `<div class="box warn"><p><strong>Nemáte přístup ke Společnému adresáři</strong>, proto se tu nenabízejí zákazníci. Požádejte jeho vlastníka (${esc(Object.entries(a.meta?.members || {}).filter(([, r]) => r === 'vlastnik').map(([e]) => e).join(', ') || 'administrátora')}), ať vám v subjektu Společný adresář → Nastavení → Členové a přístup udělí klíč.</p></div>` : '';
+}
 
 async function loadOwn(ctx, s) {
   const rows = await ctx.state.store.listDocs(s.id);
@@ -116,6 +121,7 @@ export function zakaznikText(z) { return [z.nazev, z.ico ? `IČO ${z.ico}` : '',
 export async function viewAdresar(main, ctx) {
   const s = ctx.needSubject(main); if (!s) return;
   await loadDocs(ctx, s);
+  if (!jeAdresar(s)) main.insertAdjacentHTML('beforeend', adresarBezPristupu(ctx));
   const st = ctx.state.ui.adresar ||= { q: '', archiv: false };
   const list = s.zakaznici.filter((z) => (st.archiv || !z.archiv) && (!st.q || norm([z.nazev, z.ico, z.obec, (z.emaily || []).join(' ')].join(' ')).includes(norm(st.q))));
   const fakturace = {};
@@ -327,6 +333,7 @@ function editor(main, ctx, s, f) {
   const zSel = zakaznikFaktury(s, f)?.id || f.zakaznikId;
   const zak = s.zakaznici.filter((z) => !z.archiv || z.id === zSel);
   const ucty = s.data.ucty || [];
+  main.insertAdjacentHTML('beforeend', adresarBezPristupu(ctx));
   main.insertAdjacentHTML('beforeend', `
     <p><button class="link" id="back">← Faktury</button></p>
     <h1>${f.id ? 'Koncept faktury' : 'Nová faktura'}</h1>
@@ -501,7 +508,7 @@ function detail(main, ctx, s, f) {
     await loadDocs(ctx, s, true); ctx.go('faktura', f.id);
   }));
   const mb = main.querySelector('#btn-mail');
-  if (mb) mb.onclick = async () => { const { odeslatDialog } = await import('./views-opakovani.js?v=0.6.11'); odeslatDialog(main.querySelector('#mail-box'), ctx, s, f); };
+  if (mb) mb.onclick = async () => { const { odeslatDialog } = await import('./views-opakovani.js?v=0.6.12'); odeslatDialog(main.querySelector('#mail-box'), ctx, s, f); };
   const eb = main.querySelector('#btn-edit-prev');
   if (eb) eb.onclick = () => editPrevzata(main.querySelector('#edit-box'), ctx, s, f);
   const dup = main.querySelector('#btn-dup');

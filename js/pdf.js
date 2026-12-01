@@ -1,5 +1,5 @@
 // ARTUR – PDF faktury (pdfmake, písmo Roboto s českou diakritikou, QR Platba).
-import { TYPY, radkaCelkem, czk, datum, cislo, qrPlatba, adresaRadky, vsZCisla } from './invoices.js?v=0.6.11';
+import { TYPY, radkaCelkem, czk, datum, cislo, qrPlatba, adresaRadky, vsZCisla } from './invoices.js?v=0.6.12';
 
 let loading = null;
 function loadScript(src) {
