@@ -3,6 +3,9 @@
 Číslování: HLAVNÍ.ETAPA.OPRAVA. Druhé číslo odpovídá etapě vývoje, třetí opravám a drobnostem v ní.
 Každá verze je na GitHubu označená tagem `vX.Y.Z` a její kopie je ve složce FAKTUR\ARTUR-verze.
 
+## 0.6.5 (2026-12-01)
+- Oprava: „E-mail pro zaslání“ a „Jen k tisku“ jsou i v Úpravě vystavené faktury (v 0.6.4 se omylem objevily dvakrát v konceptu a v úpravě chyběly).
+
 ## 0.6.4 (2026-12-01)
 - E-maily k odeslání: u e-mailu s více fakturami lze fakturu odškrtnutím vyjmout – dostane vlastní e-mail s upravitelnou adresou (a jde vrátit zpět).
 - Šablona i faktura: „E-mail pro zaslání“ (má přednost před adresářem, hodí se, když stejný zákazník dostává faktury z různých subjektů na různé adresy) a „Jen k tisku – neposílat e-mailem“. Takové faktury jsou v Měsíční fakturaci v sekci „Jen k tisku“ s tlačítkem pro stažení PDF.

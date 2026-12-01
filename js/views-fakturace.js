@@ -1,8 +1,8 @@
 // ARTUR – etapa 1: adresář zákazníků a faktury.
-import * as C from './crypto.js?v=0.6.4';
-import { aresLookup, icoValid } from './czech.js?v=0.6.4';
-import { TYPY, STAVY, soucet, radkaCelkem, uhrazeno, stavPodleUhrad, poSplatnosti, dalsiCislo, vsZCisla, addDays, czk, datum, round2 } from './invoices.js?v=0.6.4';
-import { invoicePdfBlob, pdfFileName } from './pdf.js?v=0.6.4';
+import * as C from './crypto.js?v=0.6.5';
+import { aresLookup, icoValid } from './czech.js?v=0.6.5';
+import { TYPY, STAVY, soucet, radkaCelkem, uhrazeno, stavPodleUhrad, poSplatnosti, dalsiCislo, vsZCisla, addDays, czk, datum, round2 } from './invoices.js?v=0.6.5';
+import { invoicePdfBlob, pdfFileName } from './pdf.js?v=0.6.5';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
@@ -324,8 +324,6 @@ function editor(main, ctx, s, f) {
         <tbody id="items">${f.polozky.map(polozkaRow).join('')}</tbody></table>
       <div class="row space"><button type="button" id="btn-add" class="small">+ položka</button><div class="total">Celkem k úhradě: <strong id="total">${czk(soucet(f.polozky))}</strong></div></div>
       <label>Poznámka na faktuře<input name="poznamka" value="${esc(f.poznamka)}"></label>
-    <label>E-mail pro zaslání (nepovinné – jinak podle adresáře)<input name="emaily" value="${esc((f.emaily || []).join(', '))}"></label>
-      <label class="inline"><input type="checkbox" name="jenTisk" ${f.jenTisk ? 'checked' : ''}> Jen k tisku – fakturu neposílat e-mailem</label>
       <label>Interní poznámka (na faktuře se netiskne)<input name="interni" value="${esc(f.interni)}"></label>
       <label>E-mail pro zaslání (nepovinné – jinak podle adresáře)<input name="emaily" value="${esc((f.emaily || []).join(', '))}"></label>
       <label class="inline"><input type="checkbox" name="jenTisk" ${f.jenTisk ? 'checked' : ''}> Jen k tisku – fakturu neposílat e-mailem</label>
@@ -480,7 +478,7 @@ function detail(main, ctx, s, f) {
     await loadDocs(ctx, s, true); ctx.go('faktura', f.id);
   }));
   const mb = main.querySelector('#btn-mail');
-  if (mb) mb.onclick = async () => { const { odeslatDialog } = await import('./views-opakovani.js?v=0.6.4'); odeslatDialog(main.querySelector('#mail-box'), ctx, s, f); };
+  if (mb) mb.onclick = async () => { const { odeslatDialog } = await import('./views-opakovani.js?v=0.6.5'); odeslatDialog(main.querySelector('#mail-box'), ctx, s, f); };
   const eb = main.querySelector('#btn-edit-prev');
   if (eb) eb.onclick = () => editPrevzata(main.querySelector('#edit-box'), ctx, s, f);
   const dup = main.querySelector('#btn-dup');
@@ -647,6 +645,8 @@ function editPrevzata(box, ctx, s, f) {
       <tbody id="pitems">${(f.polozky || []).map(polozkaRow).join('')}</tbody></table>
     <div class="row space"><button type="button" id="padd" class="small">+ položka</button><div class="total">Celkem: <strong id="ptotal">${czk(f.celkem)}</strong></div></div>
     <label>Poznámka na faktuře<input name="poznamka" value="${esc(f.poznamka)}"></label>
+    <label>E-mail pro zaslání (nepovinné – jinak podle adresáře)<input name="emaily" value="${esc((f.emaily || []).join(', '))}"></label>
+    <label class="inline"><input type="checkbox" name="jenTisk" ${f.jenTisk ? 'checked' : ''}> Jen k tisku – fakturu neposílat e-mailem</label>
     <div class="row"><button class="primary">Uložit opravu</button><button type="button" id="pcancel">Zrušit</button></div>
   </form>`;
   const form = box.querySelector('#f-prev'); const items = box.querySelector('#pitems');
