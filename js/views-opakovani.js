@@ -1,8 +1,8 @@
 // ARTUR – etapa 3: šablony opakovaných faktur, měsíční fakturace, odeslání e-mailem.
-import { TYPY, soucet, radkaCelkem, dalsiCislo, vsZCisla, addDays, czk, datum, round2 } from './invoices.js?v=0.6.13';
-import { invoicePdfBlob, pdfFileName } from './pdf.js?v=0.6.13';
-import { sendMail, fillTemplate, VYCHOZI_PREDMET, VYCHOZI_TEXT, gmailToken, vyjmenuj, pripravGmail } from './mail.js?v=0.6.13';
-import { esc, today, norm, loadDocs, saveDoc, canWrite, zakaznikText, snapshotOdberatele, polozkaRow, stavPill, seznamEmailu, zakaznikFaktury, adresarBezPristupu } from './views-fakturace.js?v=0.6.13';
+import { TYPY, soucet, radkaCelkem, dalsiCislo, vsZCisla, addDays, czk, datum, round2 } from './invoices.js?v=0.6.14';
+import { invoicePdfBlob, pdfFileName } from './pdf.js?v=0.6.14';
+import { sendMail, fillTemplate, VYCHOZI_PREDMET, VYCHOZI_TEXT, gmailToken, vyjmenuj, pripravGmail } from './mail.js?v=0.6.14';
+import { esc, today, norm, loadDocs, saveDoc, canWrite, zakaznikText, snapshotOdberatele, polozkaRow, stavPill, seznamEmailu, zakaznikFaktury, adresarBezPristupu } from './views-fakturace.js?v=0.6.14';
 
 export const MESICE = ['leden', 'únor', 'březen', 'duben', 'květen', 'červen', 'červenec', 'srpen', 'září', 'říjen', 'listopad', 'prosinec'];
 const MESICE_V = ['lednu', 'únoru', 'březnu', 'dubnu', 'květnu', 'červnu', 'červenci', 'srpnu', 'září', 'říjnu', 'listopadu', 'prosinci'];
@@ -373,6 +373,7 @@ export async function viewMesic(main, ctx) {
   const kVytvoreni = sablonyKVytvoreni(s, mesic, aktivni, { vcetneZahozenych: true });
   const zahozene = new Set(kVytvoreni.filter((t) => s.faktury.some((f) => f.sablonaMesic === mesic && f.sablonaId === t.id && f.smazano)).map((t) => t.id));
   const koncepty = s.faktury.filter((f) => !f.smazano && f.stav === 'koncept' && (f.sablonaMesic === mesic || (f.datumVystaveni || '').startsWith(mesic)));
+  const zahozeneK = s.faktury.filter((f) => f.smazano && f.stav === 'koncept' && (f.sablonaMesic === mesic || (f.datumVystaveni || '').startsWith(mesic)));
   const vystavene = s.faktury.filter((f) => !f.smazano && f.stav !== 'koncept' && f.typ !== 'opravny' && (f.sablonaMesic === mesic || (f.datumVystaveni || '').startsWith(mesic)))
     .sort((a, b) => String(a.cislo).localeCompare(String(b.cislo)));
   const neodeslane = vystavene.filter((f) => !(f.odeslano || []).length && f.stav !== 'stornovana' && f.zdroj !== 'vyfakturuj' && !f.jenTisk);
@@ -397,6 +398,9 @@ export async function viewMesic(main, ctx) {
       ${koncepty.length ? `<table class="grid"><thead><tr><th><input type="checkbox" id="all2" checked></th><th>Odběratel</th><th>Položky</th><th class="num">Částka</th><th>Vystavení</th><th></th></tr></thead><tbody>
         ${koncepty.map((f) => `<tr><td><input type="checkbox" class="c2" value="${esc(f.id)}" checked></td><td>${esc(f.odberatel?.nazev)}</td><td class="small">${esc((f.polozky || []).map((p) => p.popis).join(' · '))}</td><td class="num">${czk(f.celkem)}</td><td>${datum(f.datumVystaveni)}</td><td><button class="small" data-open="${esc(f.id)}">Upravit</button></td></tr>`).join('')}
       </tbody></table>${rw ? '<button class="primary" id="btn-vystavit">Vystavit vybrané</button>' : ''}` : '<p>Žádné koncepty.</p>'}
+      ${zahozeneK.length ? `<details class="zahozene"><summary>Zahozené koncepty (${zahozeneK.length})</summary>
+        ${zahozeneK.map((f) => `<div class="row">${esc(f.odberatel?.nazev || '')} · ${czk(f.celkem)} <span class="muted small">${esc((f.polozky || []).map((p) => p.popis).join(' · '))}</span>${rw ? ` <button class="small" data-obnovit="${esc(f.id)}">Obnovit</button>` : ''}</div>`).join('')}
+      </details>` : ''}
     </section>
     <section class="box"><h2>3. E-maily k odeslání (${skup.skupiny.length})</h2>
       ${skup.skupiny.length ? `<p class="muted small">Faktury se stejnými příjemci jdou v jednom e-mailu. Odešle se z účtu ${esc(ctx.state.auth.email)}${s.data.emailKopie !== false ? ', kopie vám do schránky' : ''}. Text lze před odesláním upravit.</p>
@@ -455,6 +459,12 @@ export async function viewMesic(main, ctx) {
     } catch (e) { ctx.toast(e.message, 'err'); }
     await loadDocs(ctx, s, true); ctx.flash(`Vystaveno ${cisla.length} faktur${cisla.length ? ` (${cisla[0]} – ${cisla.at(-1)})` : ''}.`); ctx.render();
   };
+  main.querySelectorAll('[data-obnovit]').forEach((b) => (b.onclick = async () => {
+    const f = s.faktury.find((x) => x.id === b.dataset.obnovit); if (!f) return;
+    f.smazano = false; f.historie = [...(f.historie || []), { at: new Date().toISOString(), by: ctx.state.auth.email, akce: 'zahozený koncept obnoven' }];
+    await saveDoc(ctx, s, 'fa', f); await ctx.audit(s.id, 'faktura.koncept-obnoven', f.odberatel?.nazev || '');
+    await loadDocs(ctx, s, true); ctx.flash('Koncept obnoven.'); ctx.render();
+  }));
   main.querySelectorAll('[data-pdf]').forEach((b) => (b.onclick = async () => {
     const f = s.faktury.find((x) => x.id === b.dataset.pdf);
     const url = URL.createObjectURL(await invoicePdfBlob(f, s.data));
