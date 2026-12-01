@@ -1,10 +1,13 @@
 // ARTUR – odeslání faktur e-mailem přes Gmail API (oprávnění gmail.send) z účtu přihlášeného uživatele.
 // V demo režimu se e-mail jen uloží do localStorage („artur-demo-outbox“).
-import { GOOGLE_CLIENT_ID, isDemo } from './config.js?v=0.6.8';
-import { czk, datum } from './invoices.js?v=0.6.8';
+import { GOOGLE_CLIENT_ID, isDemo } from './config.js?v=0.6.9';
+import { czk, datum } from './invoices.js?v=0.6.9';
 
 let gisLoading = null;
 let token = null; // { value, exp }
+
+/** Načte knihovnu Google předem (při otevření obrazovky s odesíláním), aby okno se souhlasem nezablokoval prohlížeč. */
+export function pripravGmail() { if (!isDemo() && GOOGLE_CLIENT_ID) loadGis().catch(() => {}); }
 
 function loadGis() {
   if (window.google?.accounts?.oauth2) return Promise.resolve();
@@ -35,7 +38,10 @@ export async function gmailToken(email) {
         token = { value: r.access_token, exp: Date.now() + Number(r.expires_in || 3600) * 1000 };
         resolve(token.value);
       },
-      error_callback: (e) => reject(new Error('Gmail: ' + (e.message || e.type || 'přihlášení zrušeno'))),
+      error_callback: (e) => reject(new Error(e?.type === 'popup_failed_to_open'
+        ? 'Prohlížeč zablokoval okno Google pro povolení odesílání. Povolte vyskakovací okna pro pepan53.github.io a zkuste to znovu.'
+        : e?.type === 'popup_closed' ? 'Okno Google pro povolení odesílání bylo zavřeno – e-maily se neodeslaly.'
+          : 'Gmail: ' + (e?.message || e?.type || 'přihlášení zrušeno'))),
     });
     client.requestAccessToken({ prompt: '' });
   });

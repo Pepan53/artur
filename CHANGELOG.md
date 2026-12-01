@@ -3,6 +3,9 @@
 Číslování: HLAVNÍ.ETAPA.OPRAVA. Druhé číslo odpovídá etapě vývoje, třetí opravám a drobnostem v ní.
 Každá verze je na GitHubu označená tagem `vX.Y.Z` a její kopie je ve složce FAKTUR\ARTUR-verze.
 
+## 0.6.9 (2026-12-01)
+- Odesílání přes Gmail: okno Google pro povolení odesílání se otevírá hned po kliknutí (před potvrzovacím dotazem a před tvorbou PDF), aby ho prohlížeč nezablokoval; knihovna Google se načítá předem. Srozumitelná hláška, když prohlížeč okno zablokuje nebo ho uživatel zavře.
+
 ## 0.6.8 (2026-12-01)
 - Oprava: koncept (i ze šablony), jehož odběratel v adresáři je archivovaný nebo sloučený, šel uložit jen po ručním výběru odběratele. Teď se předvybere platný záznam (podle sloučení, IČO nebo názvu). Totéž v editoru šablon; nové koncepty ze šablon dostanou rovnou platný záznam.
 

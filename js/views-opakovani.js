@@ -1,8 +1,8 @@
 // ARTUR – etapa 3: šablony opakovaných faktur, měsíční fakturace, odeslání e-mailem.
-import { TYPY, soucet, radkaCelkem, dalsiCislo, vsZCisla, addDays, czk, datum, round2 } from './invoices.js?v=0.6.8';
-import { invoicePdfBlob, pdfFileName } from './pdf.js?v=0.6.8';
-import { sendMail, fillTemplate, VYCHOZI_PREDMET, VYCHOZI_TEXT, gmailToken, vyjmenuj } from './mail.js?v=0.6.8';
-import { esc, today, norm, loadDocs, saveDoc, canWrite, zakaznikText, snapshotOdberatele, polozkaRow, stavPill, seznamEmailu, zakaznikFaktury } from './views-fakturace.js?v=0.6.8';
+import { TYPY, soucet, radkaCelkem, dalsiCislo, vsZCisla, addDays, czk, datum, round2 } from './invoices.js?v=0.6.9';
+import { invoicePdfBlob, pdfFileName } from './pdf.js?v=0.6.9';
+import { sendMail, fillTemplate, VYCHOZI_PREDMET, VYCHOZI_TEXT, gmailToken, vyjmenuj, pripravGmail } from './mail.js?v=0.6.9';
+import { esc, today, norm, loadDocs, saveDoc, canWrite, zakaznikText, snapshotOdberatele, polozkaRow, stavPill, seznamEmailu, zakaznikFaktury } from './views-fakturace.js?v=0.6.9';
 
 export const MESICE = ['leden', 'únor', 'březen', 'duben', 'květen', 'červen', 'červenec', 'srpen', 'září', 'říjen', 'listopad', 'prosinec'];
 const MESICE_V = ['lednu', 'únoru', 'březnu', 'dubnu', 'květnu', 'červnu', 'červenci', 'srpnu', 'září', 'říjnu', 'listopadu', 'prosinci'];
@@ -370,6 +370,7 @@ export async function viewMesic(main, ctx) {
   const neodeslane = vystavene.filter((f) => !(f.odeslano || []).length && f.stav !== 'stornovana' && f.zdroj !== 'vyfakturuj' && !f.jenTisk);
   const kTisku = vystavene.filter((f) => f.jenTisk && f.stav !== 'stornovana');
   const vyjmute = (ctx.state.ui.vyjmute ||= new Set());
+  pripravGmail();
   const skup = emailSkupiny(s, neodeslane, vyjmute);
   const podpis = ctx.state.user?.podpis || '';
   ctx.state.kSchvaleni ||= {};
@@ -462,9 +463,11 @@ export async function viewMesic(main, ctx) {
     const spatne = vybrane.find((v) => !v.to.length || v.to.some((a) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a)));
     if (spatne) return ctx.toast(`Zkontrolujte adresy: ${spatne.to.join(', ') || '(prázdné)'}`, 'err');
     const pocetF = vybrane.reduce((a, v) => a + v.g.faktury.length, 0);
-    if (!confirm(`Odeslat ${vybrane.length} e-mailů s ${pocetF} fakturami z účtu ${ctx.state.auth.email}?`)) return;
-    b3.disabled = true;
-    try { await gmailToken(ctx.state.auth.email); } catch (e) { b3.disabled = false; return ctx.toast(e.message, 'err'); }
+    // nejdřív povolení Google (okno se musí otevřít hned po kliknutí, jinak ho prohlížeč zablokuje), potom potvrzení
+    b3.disabled = true; progress.textContent = 'Ověřuji povolení k odesílání přes Gmail…';
+    try { await gmailToken(ctx.state.auth.email); } catch (e) { b3.disabled = false; progress.textContent = ''; return ctx.toast(e.message, 'err'); }
+    progress.textContent = '';
+    if (!confirm(`Odeslat ${vybrane.length} e-mailů s ${pocetF} fakturami z účtu ${ctx.state.auth.email}?`)) { b3.disabled = false; return; }
     let ok = 0; const chyby = [];
     for (const v of vybrane) {
       try { await odeslatEmail(ctx, s, v.g.faktury, v); for (const f of v.g.faktury) vyjmute.delete(f.id); ok++; progress.textContent = `Odesílám ${ok} / ${vybrane.length}…`; } catch (e) { chyby.push(`${v.to.join(', ')}: ${e.message}`); }
@@ -476,6 +479,7 @@ export async function viewMesic(main, ctx) {
 
 // ---------------------------------------------------------------- odeslání jedné faktury (z detailu)
 export function odeslatDialog(box, ctx, s, f) {
+  pripravGmail();
   const to = prijemci(s, f);
   const z = zakaznikFaktury(s, f);
   const tx = textSkupiny(s, { to, faktury: [f], zakaznici: z ? [z] : [] }, ctx.state.user?.podpis || '');
@@ -491,6 +495,7 @@ export function odeslatDialog(box, ctx, s, f) {
     if (!adr.length || adr.some((a) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a))) return ctx.toast('Zkontrolujte e-mailové adresy.', 'err');
     const b = box.querySelector('#btn-send'); b.disabled = true; b.textContent = 'Odesílám…';
     try {
+      await gmailToken(ctx.state.auth.email); // povolení Google hned po kliknutí (jinak prohlížeč okno zablokuje)
       await odeslatFakturu(ctx, s, f, { to: adr, predmet: box.querySelector('[name=predmet]').value, text: box.querySelector('[name=text]').value });
       await loadDocs(ctx, s, true); ctx.flash(`Faktura ${f.cislo} odeslána na ${adr.join(', ')}.`); ctx.go('faktura', f.id);
     } catch (e) { b.disabled = false; b.textContent = 'Odeslat'; ctx.toast(e.message, 'err'); }
