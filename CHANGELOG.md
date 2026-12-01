@@ -3,6 +3,9 @@
 Číslování: HLAVNÍ.ETAPA.OPRAVA. Druhé číslo odpovídá etapě vývoje, třetí opravám a drobnostem v ní.
 Každá verze je na GitHubu označená tagem `vX.Y.Z` a její kopie je ve složce FAKTUR\ARTUR-verze.
 
+## 0.6.10 (2026-12-01)
+- Odesílání: při výpadku spojení s Gmailem („Failed to fetch“) srozumitelná hláška s radou zkontrolovat Odeslanou poštu a případně odeslat znovu. Neodeslaný e-mail zůstává v seznamu k odeslání.
+
 ## 0.6.9 (2026-12-01)
 - Odesílání přes Gmail: okno Google pro povolení odesílání se otevírá hned po kliknutí (před potvrzovacím dotazem a před tvorbou PDF), aby ho prohlížeč nezablokoval; knihovna Google se načítá předem. Srozumitelná hláška, když prohlížeč okno zablokuje nebo ho uživatel zavře.
 

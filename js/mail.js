@@ -1,7 +1,7 @@
 // ARTUR – odeslání faktur e-mailem přes Gmail API (oprávnění gmail.send) z účtu přihlášeného uživatele.
 // V demo režimu se e-mail jen uloží do localStorage („artur-demo-outbox“).
-import { GOOGLE_CLIENT_ID, isDemo } from './config.js?v=0.6.9';
-import { czk, datum } from './invoices.js?v=0.6.9';
+import { GOOGLE_CLIENT_ID, isDemo } from './config.js?v=0.6.10';
+import { czk, datum } from './invoices.js?v=0.6.10';
 
 let gisLoading = null;
 let token = null; // { value, exp }
@@ -95,9 +95,15 @@ export async function sendMail(email, msg) {
   const t = await gmailToken(email);
   const raw = b64utf8(mime).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   // mime je čisté ASCII kromě hlaviček již zakódovaných → b64utf8 je bezpečné
-  const r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
-    method: 'POST', headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ raw }),
-  });
+  let r;
+  try {
+    r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+      method: 'POST', headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ raw }),
+    });
+  } catch (e) {
+    // síťová chyba: požadavek nemusel dojít, ale i mohl – raději ať to uživatel ověří, než se e-mail pošle dvakrát
+    throw new Error('spojení s Gmailem se přerušilo (výpadek sítě nebo blokátor v prohlížeči). Podívejte se do Odeslané pošty v Gmailu – pokud tam e-mail není, odešlete ho znovu.');
+  }
   if (r.status === 401) { token = null; throw new Error('Platnost přihlášení ke Gmailu vypršela, zkuste odeslat znovu.'); }
   if (!r.ok) throw new Error('Gmail odmítl odeslání: ' + r.status + ' ' + (await r.text()).slice(0, 200));
   return r.json();
