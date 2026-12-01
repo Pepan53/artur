@@ -1,8 +1,8 @@
 // ARTUR – etapa 3: šablony opakovaných faktur, měsíční fakturace, odeslání e-mailem.
-import { TYPY, soucet, radkaCelkem, dalsiCislo, vsZCisla, addDays, czk, datum, round2 } from './invoices.js?v=0.6.12';
-import { invoicePdfBlob, pdfFileName } from './pdf.js?v=0.6.12';
-import { sendMail, fillTemplate, VYCHOZI_PREDMET, VYCHOZI_TEXT, gmailToken, vyjmenuj, pripravGmail } from './mail.js?v=0.6.12';
-import { esc, today, norm, loadDocs, saveDoc, canWrite, zakaznikText, snapshotOdberatele, polozkaRow, stavPill, seznamEmailu, zakaznikFaktury, adresarBezPristupu } from './views-fakturace.js?v=0.6.12';
+import { TYPY, soucet, radkaCelkem, dalsiCislo, vsZCisla, addDays, czk, datum, round2 } from './invoices.js?v=0.6.13';
+import { invoicePdfBlob, pdfFileName } from './pdf.js?v=0.6.13';
+import { sendMail, fillTemplate, VYCHOZI_PREDMET, VYCHOZI_TEXT, gmailToken, vyjmenuj, pripravGmail } from './mail.js?v=0.6.13';
+import { esc, today, norm, loadDocs, saveDoc, canWrite, zakaznikText, snapshotOdberatele, polozkaRow, stavPill, seznamEmailu, zakaznikFaktury, adresarBezPristupu } from './views-fakturace.js?v=0.6.13';
 
 export const MESICE = ['leden', 'únor', 'březen', 'duben', 'květen', 'červen', 'červenec', 'srpen', 'září', 'říjen', 'listopad', 'prosinec'];
 const MESICE_V = ['lednu', 'únoru', 'březnu', 'dubnu', 'květnu', 'červnu', 'červenci', 'srpnu', 'září', 'říjnu', 'listopadu', 'prosinci'];
@@ -134,8 +134,9 @@ export function textSkupiny(s, g, podpis) {
 }
 
 /** Šablony, ze kterých v daném měsíci ještě nevznikl koncept ani faktura (smazaný koncept se počítá jako vyřízený). */
-export function sablonyKVytvoreni(s, mesic, aktivni = s.sablony.filter((t) => !t.smazano && jeKFakturaci(t, mesic))) {
-  const hotove = new Set(s.faktury.filter((f) => f.sablonaMesic === mesic).map((f) => f.sablonaId));
+export function sablonyKVytvoreni(s, mesic, aktivni = s.sablony.filter((t) => !t.smazano && jeKFakturaci(t, mesic)), { vcetneZahozenych = false } = {}) {
+  // zahozený koncept se automaticky znovu nevytváří; ručně (Měsíční fakturace) ho jde vytvořit znovu
+  const hotove = new Set(s.faktury.filter((f) => f.sablonaMesic === mesic && !(vcetneZahozenych && f.smazano)).map((f) => f.sablonaId));
   // faktura vystavená jinak (ručně, z vyfakturuj.cz) pro stejného zákazníka ve stejném měsíci na stejnou částku se počítá jako vyřízená
   const jinak = s.faktury.filter((f) => !f.smazano && !f.sablonaId && f.stav !== 'stornovana' && (f.datumVystaveni || '').startsWith(mesic));
   return aktivni.filter((t) => !hotove.has(t.id) && !jinak.some((f) => f.zakaznikId === t.zakaznikId && Math.abs(Number(f.celkem) - soucet(t.polozky)) < 0.005));
@@ -369,7 +370,8 @@ export async function viewMesic(main, ctx) {
   const st = ctx.state.ui.mesic ||= { mesic: ym(new Date().getFullYear(), new Date().getMonth() + 1) };
   const mesic = st.mesic;
   const aktivni = s.sablony.filter((t) => !t.smazano && jeKFakturaci(t, mesic));
-  const kVytvoreni = sablonyKVytvoreni(s, mesic, aktivni);
+  const kVytvoreni = sablonyKVytvoreni(s, mesic, aktivni, { vcetneZahozenych: true });
+  const zahozene = new Set(kVytvoreni.filter((t) => s.faktury.some((f) => f.sablonaMesic === mesic && f.sablonaId === t.id && f.smazano)).map((t) => t.id));
   const koncepty = s.faktury.filter((f) => !f.smazano && f.stav === 'koncept' && (f.sablonaMesic === mesic || (f.datumVystaveni || '').startsWith(mesic)));
   const vystavene = s.faktury.filter((f) => !f.smazano && f.stav !== 'koncept' && f.typ !== 'opravny' && (f.sablonaMesic === mesic || (f.datumVystaveni || '').startsWith(mesic)))
     .sort((a, b) => String(a.cislo).localeCompare(String(b.cislo)));
@@ -388,7 +390,7 @@ export async function viewMesic(main, ctx) {
     <p class="muted">Postup: 1) vytvořte koncepty ze šablon, 2) zkontrolujte je a vystavte, 3) odešlete e-mailem. Nic se nevystaví ani neodešle bez vašeho potvrzení.</p>
     <section class="box"><h2>1. Šablony k fakturaci v ${esc(mesicNazev(mesic))} (${kVytvoreni.length})</h2>
       ${kVytvoreni.length ? `<table class="grid"><thead><tr><th><input type="checkbox" id="all1" checked></th><th>Odběratel</th><th>Položky</th><th class="num">Částka</th><th>Vystavení</th></tr></thead><tbody>
-        ${kVytvoreni.map((t) => { const k = konceptZeSablony(s, t, mesic); return `<tr><td><input type="checkbox" class="c1" value="${esc(t.id)}" checked></td><td>${esc(zakNazev(s, t))}</td><td class="small">${esc(k.polozky.map((p) => p.popis).join(' · '))}</td><td class="num">${czk(k.celkem)}</td><td>${datum(k.datumVystaveni)}</td></tr>`; }).join('')}
+        ${kVytvoreni.map((t) => { const k = konceptZeSablony(s, t, mesic); const z = zahozene.has(t.id); return `<tr><td><input type="checkbox" class="c1" value="${esc(t.id)}" ${z ? '' : 'checked'}></td><td>${esc(zakNazev(s, t))}${z ? '<br><span class="pill warn">koncept byl zahozen – zaškrtnutím vytvoříte znovu</span>' : ''}</td><td class="small">${esc(k.polozky.map((p) => p.popis).join(' · '))}</td><td class="num">${czk(k.celkem)}</td><td>${datum(k.datumVystaveni)}</td></tr>`; }).join('')}
       </tbody></table>${rw ? '<button class="primary" id="btn-koncepty">Vytvořit koncepty</button>' : ''}` : `<p>${aktivni.length ? 'Všechny koncepty pro tento měsíc už jsou vytvořené.' : 'Žádná aktivní šablona pro tento měsíc. Šablony najdete v sekci Opakované faktury.'}</p>`}
     </section>
     <section class="box"><h2>2. Koncepty ke kontrole a vystavení (${koncepty.length}${koncepty.length ? ', ' + sum(koncepty) : ''})</h2>

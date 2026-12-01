@@ -3,6 +3,9 @@
 Číslování: HLAVNÍ.ETAPA.OPRAVA. Druhé číslo odpovídá etapě vývoje, třetí opravám a drobnostem v ní.
 Každá verze je na GitHubu označená tagem `vX.Y.Z` a její kopie je ve složce FAKTUR\ARTUR-verze.
 
+## 0.6.13 (2026-12-01)
+- Zahozený koncept ze šablony jde v Měsíční fakturaci vytvořit znovu (v sekci 1 je označen „koncept byl zahozen“ a jde zaškrtnout). Automatická příprava ho dál sama nevytváří. Potvrzení zahození to vysvětluje.
+
 ## 0.6.12 (2026-12-01)
 - Když uživatel ještě nemá klíč ke Společnému adresáři, nevidí zákazníky (v konceptu nejde vybrat odběratele). ARTUR to teď v Adresáři, v konceptu faktury a v Měsíční fakturaci řekne a poradí, kdo mu má klíč udělit.
 
