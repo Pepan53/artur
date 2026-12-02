@@ -1,0 +1,32 @@
+// E2E vyhledávání: pomalé psaní celého slova (pauzy delší než prodleva) nesmí ztratit focus ani znaky.
+const { chromium } = require('playwright');
+const URL = process.env.URL || 'http://localhost:8765/index.html?demo=1';
+const DIR = process.env.MIG || '/tmp/mig';
+(async () => {
+  const browser = await chromium.launch();
+  const page = await (await browser.newContext({ viewport: { width: 1300, height: 900 } })).newPage();
+  const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  page.on('dialog', (d) => d.accept());
+  const ok = (c, m) => { if (!c) throw new Error('SELHALO: ' + m); console.log('  ✓', m); };
+  const nav = async (l) => { if (!(await page.isVisible(`nav.side button:has-text("${l}")`))) await page.click('#nav-nastaveni'); await page.click(`nav.side button:has-text("${l}")`); await page.waitForTimeout(300); };
+  await page.goto(URL);
+  await page.fill('input[name=email]', 'josef.dvorak@postme.cz'); await page.click('button:has-text("Přihlásit")'); await page.waitForTimeout(300);
+  await page.fill('input[name=p1]', 'Josef-heslo-2026!'); await page.fill('input[name=p2]', 'Josef-heslo-2026!'); await page.click('button.primary'); await page.waitForSelector('header.top');
+  await nav('Nový subjekt'); await page.fill('#f-new input[name=ico]', '09474595'); await page.fill('#f-new input[name=label]', 'POSTME s.r.o.'); await page.click('#f-new button.primary'); await page.waitForTimeout(400);
+  await page.fill('input[name=acc_cislo]', '732627175/5500'); await page.click('#f-subj button.primary'); await page.waitForSelector('#rk-code');
+  const k = (await page.textContent('#rk-code')).trim().split('-'); await page.fill('input[name=g1]', k[1]); await page.fill('input[name=g2]', k[k.length - 2]); await page.click('button:has-text("Potvrzuji")'); await page.waitForTimeout(300);
+  await nav('Import z vyfakturuj.cz'); await page.setInputFiles('#file', DIR + '/postme.json'); await page.waitForTimeout(500); await page.click('#btn-import'); await page.waitForSelector('text=Import hotov');
+  await nav('Faktury'); await page.selectOption('#f-rok', '');
+  await page.click('#q'); await page.keyboard.type('20250012', { delay: 400 });
+  ok((await page.inputValue('#q')) === '20250012', 'celé číslo napsáno pomalu bez ztráty znaků');
+  ok(await page.evaluate(() => document.activeElement?.id === 'q'), 'pole hledání má stále focus');
+  await page.waitForTimeout(400);
+  const rows = await page.$$eval('tr[data-fa] td:first-child', (t) => t.map((x) => x.textContent));
+  ok(rows.length >= 1 && rows.every((r) => r.includes('20250012')), 'vyfiltrována faktura 20250012');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  ok((await page.$$('tr[data-fa]')).length > 10, 'Esc vymaže hledání');
+  await nav('Adresář'); await page.click('#q'); await page.keyboard.type('praha', { delay: 400 });
+  ok((await page.inputValue('#q')) === 'praha' && await page.evaluate(() => document.activeElement?.id === 'q'), 'adresář: slovo napsáno plynule, focus drží');
+  ok(errors.length === 0, 'žádné chyby ' + errors.join(' | '));
+  await browser.close(); console.log('\nE2E HLEDÁNÍ OK');
+})().catch((e) => { console.error(e); process.exit(1); });

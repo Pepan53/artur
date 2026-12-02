@@ -1,12 +1,12 @@
 // ARTUR – aplikace (etapa 0: přihlášení, role, šifrování, subjekty, klíče).
-import { firebaseConfig, ADMIN_EMAILS, IDLE_LOCK_MINUTES, APP_VERSION, isDemo } from './config.js?v=0.6.14';
-import { currentTheme, toggleTheme } from './theme.js?v=0.6.14';
-import * as C from './crypto.js?v=0.6.14';
-import { aresLookup, parseAccount, ibanFromAccount, formatIban, icoValid } from './czech.js?v=0.6.14';
-import { viewFaktury, viewFaktura, viewAdresar, viewZakaznik, viewImport, today } from './views-fakturace.js?v=0.6.14';
-import { viewSablony, viewSablona, viewMesic, pripravitMesic, kSchvaleni, MESICE } from './views-opakovani.js?v=0.6.14';
-import { viewBanka } from './views-banka.js?v=0.6.14';
-import { VYCHOZI_PREDMET, VYCHOZI_TEXT } from './mail.js?v=0.6.14';
+import { firebaseConfig, ADMIN_EMAILS, IDLE_LOCK_MINUTES, APP_VERSION, isDemo } from './config.js?v=0.6.15';
+import { currentTheme, toggleTheme } from './theme.js?v=0.6.15';
+import * as C from './crypto.js?v=0.6.15';
+import { aresLookup, parseAccount, ibanFromAccount, formatIban, icoValid } from './czech.js?v=0.6.15';
+import { viewFaktury, viewFaktura, viewAdresar, viewZakaznik, viewImport, today } from './views-fakturace.js?v=0.6.15';
+import { viewSablony, viewSablona, viewMesic, pripravitMesic, kSchvaleni, MESICE } from './views-opakovani.js?v=0.6.15';
+import { viewBanka } from './views-banka.js?v=0.6.15';
+import { VYCHOZI_PREDMET, VYCHOZI_TEXT } from './mail.js?v=0.6.15';
 
 const ROLE_LABEL = { vlastnik: 'Vlastník', ucetni: 'Účetní', ctenar: 'Čtenář' };
 const ROLES = ['vlastnik', 'ucetni', 'ctenar'];
@@ -62,11 +62,11 @@ export async function start() {
   document.getElementById('version').textContent = APP_VERSION;
   try {
     if (isDemo()) {
-      const { createDemoStore } = await import('./store-demo.js?v=0.6.14');
+      const { createDemoStore } = await import('./store-demo.js?v=0.6.15');
       state.store = createDemoStore();
       document.body.classList.add('demo');
     } else {
-      const { createFirebaseStore } = await import('./store-firebase.js?v=0.6.14');
+      const { createFirebaseStore } = await import('./store-firebase.js?v=0.6.15');
       state.store = await createFirebaseStore(firebaseConfig);
     }
   } catch (e) {

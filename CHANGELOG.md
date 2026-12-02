@@ -3,6 +3,9 @@
 Číslování: HLAVNÍ.ETAPA.OPRAVA. Druhé číslo odpovídá etapě vývoje, třetí opravám a drobnostem v ní.
 Každá verze je na GitHubu označená tagem `vX.Y.Z` a její kopie je ve složce FAKTUR\ARTUR-verze.
 
+## 0.6.15 (2026-12-02)
+- Vyhledávání ve Fakturách a Adresáři: pole se už po každém písmenu nepřekresluje – lze napsat celé slovo či číslo najednou, filtruje se jen tabulka pod ním. Esc hledání vymaže.
+
 ## 0.6.14 (2026-12-01)
 - Měsíční fakturace: pod koncepty je rozbalovací „Zahozené koncepty“ s tlačítkem Obnovit – vrátí přesně zahozený koncept (i s úpravami), nezávisle na šabloně.
 

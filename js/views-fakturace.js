@@ -1,8 +1,8 @@
 // ARTUR – etapa 1: adresář zákazníků a faktury.
-import * as C from './crypto.js?v=0.6.14';
-import { aresLookup, icoValid } from './czech.js?v=0.6.14';
-import { TYPY, STAVY, soucet, radkaCelkem, uhrazeno, stavPodleUhrad, poSplatnosti, dalsiCislo, vsZCisla, addDays, czk, datum, round2 } from './invoices.js?v=0.6.14';
-import { invoicePdfBlob, pdfFileName } from './pdf.js?v=0.6.14';
+import * as C from './crypto.js?v=0.6.15';
+import { aresLookup, icoValid } from './czech.js?v=0.6.15';
+import { TYPY, STAVY, soucet, radkaCelkem, uhrazeno, stavPodleUhrad, poSplatnosti, dalsiCislo, vsZCisla, addDays, czk, datum, round2 } from './invoices.js?v=0.6.15';
+import { invoicePdfBlob, pdfFileName } from './pdf.js?v=0.6.15';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
@@ -117,30 +117,39 @@ export const canWrite = (ctx, s) => ['vlastnik', 'ucetni'].includes(ctx.myRole(s
 
 export function zakaznikText(z) { return [z.nazev, z.ico ? `IČO ${z.ico}` : '', z.obec].filter(Boolean).join(' · '); }
 
+/** Vyhledávací pole: filtruje jen výsledky pod ním, pole zůstává a lze psát bez přerušení. */
+function hledani(q, st, prekresli) {
+  q.oninput = () => { st.q = q.value; clearTimeout(st.t); st.t = setTimeout(prekresli, 150); };
+  q.onkeydown = (e) => { if (e.key === 'Escape') { q.value = ''; st.q = ''; prekresli(); } };
+}
+
 // ---------------------------------------------------------------- ADRESÁŘ
 export async function viewAdresar(main, ctx) {
   const s = ctx.needSubject(main); if (!s) return;
   await loadDocs(ctx, s);
   if (!jeAdresar(s)) main.insertAdjacentHTML('beforeend', adresarBezPristupu(ctx));
   const st = ctx.state.ui.adresar ||= { q: '', archiv: false };
-  const list = s.zakaznici.filter((z) => (st.archiv || !z.archiv) && (!st.q || norm([z.nazev, z.ico, z.obec, (z.emaily || []).join(' ')].join(' ')).includes(norm(st.q))));
+  const filtr = () => s.zakaznici.filter((z) => (st.archiv || !z.archiv) && (!st.q || norm([z.nazev, z.ico, z.obec, (z.emaily || []).join(' ')].join(' ')).includes(norm(st.q))));
   const fakturace = {};
   for (const f of s.faktury) if (f.zakaznikId && f.stav !== 'koncept' && !f.smazano) fakturace[f.zakaznikId] = (fakturace[f.zakaznikId] || 0) + 1;
   const zapisAdr = canWrite(ctx, s.adresar || s);
   const prevod = s.adresar && s.lokalniZak.length && canWrite(ctx, s) && canWrite(ctx, s.adresar);
+  const vysledky = () => { const list = filtr(); return `
+    <table class="grid"><thead><tr><th>Název</th><th>IČO</th><th>Obec</th><th>E-mail</th><th class="num">Faktur</th></tr></thead><tbody>
+    ${list.map((z) => `<tr class="click${z.archiv ? ' dim' : ''}" data-id="${esc(z.id)}"><td>${esc(z.nazev)}${z.archiv ? ' <span class="pill">archiv</span>' : ''}</td><td>${esc(z.ico)}</td><td>${esc(z.obec)}</td><td>${esc((z.emaily || [])[0] || '')}</td><td class="num">${fakturace[z.id] || ''}</td></tr>`).join('') || '<tr><td colspan="5">Žádní zákazníci.</td></tr>'}
+    </tbody></table>
+    <p class="muted small">${list.length} z ${s.zakaznici.length} zákazníků.</p>`; };
   main.insertAdjacentHTML('beforeend', `
     <div class="head-row"><h1>${s.adresar || jeAdresar(s) ? 'Společný adresář' : 'Adresář – ' + esc(ctx.subjectName(s))}</h1>${zapisAdr ? '<button class="primary" id="btn-new-zak">+ Nový zákazník</button>' : ''}</div>
     ${s.adresar || jeAdresar(s) ? '<p class="muted">Adresář je společný pro všechny subjekty. Faktury zůstávají oddělené podle IČO.</p>' : (sdilenyNedostupny(ctx) ? '<p class="note">Společný adresář existuje, ale zatím k němu nemáte přístup – požádejte administrátora o udělení přístupu.</p>' : '')}
     ${prevod ? `<div class="box warn"><p>Tento subjekt má ještě <strong>${s.lokalniZak.length} zákazníků ve vlastním adresáři</strong>. Převedu je do společného adresáře: shodné podle IČO (nebo názvu) sloučím, ostatní přidám a faktury i šablony přepojím.</p><button class="primary" id="btn-prevod">Převést do společného adresáře</button> <span id="prevod-stav" class="muted"></span></div>` : ''}
-    <div class="row filters"><input id="q" placeholder="Hledat název, IČO, obec, e-mail" value="${esc(st.q)}"><label class="inline"><input type="checkbox" id="archiv" ${st.archiv ? 'checked' : ''}> i archivovaní</label></div>
-    <table class="grid"><thead><tr><th>Název</th><th>IČO</th><th>Obec</th><th>E-mail</th><th class="num">Faktur</th></tr></thead><tbody>
-    ${list.map((z) => `<tr class="click${z.archiv ? ' dim' : ''}" data-id="${esc(z.id)}"><td>${esc(z.nazev)}${z.archiv ? ' <span class="pill">archiv</span>' : ''}</td><td>${esc(z.ico)}</td><td>${esc(z.obec)}</td><td>${esc((z.emaily || [])[0] || '')}</td><td class="num">${fakturace[z.id] || ''}</td></tr>`).join('') || '<tr><td colspan="5">Žádní zákazníci.</td></tr>'}
-    </tbody></table>
-    <p class="muted small">${list.length} z ${s.zakaznici.length} zákazníků. Import z vyfakturuj.cz přijde v etapě 2.</p>`);
-  const q = main.querySelector('#q');
-  q.oninput = () => { st.q = q.value; clearTimeout(st.t); st.t = setTimeout(() => { ctx.render(); const el = document.getElementById('q'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 250); };
-  main.querySelector('#archiv').onchange = (e) => { st.archiv = e.target.checked; ctx.render(); };
-  main.querySelectorAll('tr[data-id]').forEach((tr) => (tr.onclick = () => { ctx.go('zakaznik', tr.dataset.id); }));
+    <div class="row filters"><input id="q" type="search" autocomplete="off" placeholder="Hledat název, IČO, obec, e-mail" value="${esc(st.q)}"><label class="inline"><input type="checkbox" id="archiv" ${st.archiv ? 'checked' : ''}> i archivovaní</label></div>
+    <div id="vysledky">${vysledky()}</div>`);
+  const box = main.querySelector('#vysledky');
+  const prekresli = () => { box.innerHTML = vysledky(); box.querySelectorAll('tr[data-id]').forEach((tr) => (tr.onclick = () => { ctx.go('zakaznik', tr.dataset.id); })); };
+  hledani(main.querySelector('#q'), st, prekresli);
+  main.querySelector('#archiv').onchange = (e) => { st.archiv = e.target.checked; prekresli(); };
+  prekresli();
   const pb = main.querySelector('#btn-prevod');
   if (pb) pb.onclick = () => prevestDoSpolecneho(ctx, s, pb, main.querySelector('#prevod-stav'));
   const nb = main.querySelector('#btn-new-zak'); if (nb) nb.onclick = () => ctx.go('zakaznik', 'novy');
@@ -260,28 +269,33 @@ export async function viewFaktury(main, ctx) {
   const roky = [...new Set(all.map((f) => (f.datumVystaveni || '').slice(0, 4)).filter(Boolean))].sort().reverse();
   const st = ctx.state.ui.faktury ||= { rok: String(new Date().getFullYear()), stav: '', q: '' };
   if (!roky.includes(st.rok)) roky.unshift(st.rok);
-  const list = all.filter((f) => (!st.rok || (f.datumVystaveni || '').startsWith(st.rok) || f.stav === 'koncept')
+  const filtr = () => all.filter((f) => (!st.rok || (f.datumVystaveni || '').startsWith(st.rok) || f.stav === 'koncept')
     && (!st.stav || (st.stav === 'po-splatnosti' ? poSplatnosti(f) : st.stav === 'neuhrazene' ? ['vystavena', 'castecne'].includes(f.stav) : f.stav === st.stav))
     && (!st.q || norm([f.cislo, f.odberatel?.nazev, f.odberatel?.ico, ...(f.polozky || []).map((p) => p.popis)].join(' ')).includes(norm(st.q))))
     .sort((a, b) => (a.stav === 'koncept') - (b.stav === 'koncept') || (b.datumVystaveni || '').localeCompare(a.datumVystaveni || '') || String(b.cislo).localeCompare(String(a.cislo)));
-  // Stornovaná faktura a její opravný doklad se v součtu vzájemně vyruší.
-  const vystavene = list.filter((f) => f.stav !== 'koncept');
-  const sum = round2(vystavene.reduce((x, f) => x + Number(f.celkem || 0), 0));
-  const zbyva = round2(vystavene.filter((f) => ['vystavena', 'castecne'].includes(f.stav)).reduce((x, f) => x + Math.max(0, f.celkem - uhrazeno(f)), 0));
+  const vysledky = () => {
+    const list = filtr();
+    // Stornovaná faktura a její opravný doklad se v součtu vzájemně vyruší.
+    const vystavene = list.filter((f) => f.stav !== 'koncept');
+    const sum = round2(vystavene.reduce((x, f) => x + Number(f.celkem || 0), 0));
+    const zbyva = round2(vystavene.filter((f) => ['vystavena', 'castecne'].includes(f.stav)).reduce((x, f) => x + Math.max(0, f.celkem - uhrazeno(f)), 0));
+    return `<div class="sums"><div><span class="muted small">Vyfakturováno</span><strong>${czk(sum)}</strong></div><div><span class="muted small">Neuhrazeno</span><strong>${czk(zbyva)}</strong></div><div><span class="muted small">Dokladů</span><strong>${vystavene.length}</strong></div></div>
+    ${fakturyTable(list)}`;
+  };
   main.insertAdjacentHTML('beforeend', `
     <div class="head-row"><h1>Faktury – ${esc(ctx.subjectName(s))}</h1>${canWrite(ctx, s) ? '<button class="primary" id="btn-new-fa">+ Nová faktura</button>' : ''}</div>
     <div class="row filters">
       <select id="f-rok"><option value="">všechny roky</option>${roky.map((r) => `<option ${r === st.rok ? 'selected' : ''}>${r}</option>`).join('')}</select>
       <select id="f-stav"><option value="">všechny stavy</option>${[['neuhrazene', 'neuhrazené'], ['po-splatnosti', 'po splatnosti'], ...Object.entries(STAVY)].map(([k, l]) => `<option value="${k}" ${k === st.stav ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      <input id="q" placeholder="Hledat číslo, odběratele, text položky" value="${esc(st.q)}">
+      <input id="q" type="search" autocomplete="off" placeholder="Hledat číslo, odběratele, text položky" value="${esc(st.q)}">
     </div>
-    <div class="sums"><div><span class="muted small">Vyfakturováno</span><strong>${czk(sum)}</strong></div><div><span class="muted small">Neuhrazeno</span><strong>${czk(zbyva)}</strong></div><div><span class="muted small">Dokladů</span><strong>${vystavene.length}</strong></div></div>
-    ${fakturyTable(list)}`);
-  bindFakturyTable(main, ctx);
-  main.querySelector('#f-rok').onchange = (e) => { st.rok = e.target.value; ctx.render(); };
-  main.querySelector('#f-stav').onchange = (e) => { st.stav = e.target.value; ctx.render(); };
-  const q = main.querySelector('#q');
-  q.oninput = () => { st.q = q.value; clearTimeout(st.t); st.t = setTimeout(() => { ctx.render(); const el = document.getElementById('q'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 250); };
+    <div id="vysledky">${vysledky()}</div>`);
+  const box = main.querySelector('#vysledky');
+  const prekresli = () => { box.innerHTML = vysledky(); bindFakturyTable(box, ctx); };
+  prekresli();
+  main.querySelector('#f-rok').onchange = (e) => { st.rok = e.target.value; prekresli(); };
+  main.querySelector('#f-stav').onchange = (e) => { st.stav = e.target.value; prekresli(); };
+  hledani(main.querySelector('#q'), st, prekresli);
   const nb = main.querySelector('#btn-new-fa'); if (nb) nb.onclick = () => ctx.go('faktura', 'nova');
 }
 
@@ -508,7 +522,7 @@ function detail(main, ctx, s, f) {
     await loadDocs(ctx, s, true); ctx.go('faktura', f.id);
   }));
   const mb = main.querySelector('#btn-mail');
-  if (mb) mb.onclick = async () => { const { odeslatDialog } = await import('./views-opakovani.js?v=0.6.14'); odeslatDialog(main.querySelector('#mail-box'), ctx, s, f); };
+  if (mb) mb.onclick = async () => { const { odeslatDialog } = await import('./views-opakovani.js?v=0.6.15'); odeslatDialog(main.querySelector('#mail-box'), ctx, s, f); };
   const eb = main.querySelector('#btn-edit-prev');
   if (eb) eb.onclick = () => editPrevzata(main.querySelector('#edit-box'), ctx, s, f);
   const dup = main.querySelector('#btn-dup');
